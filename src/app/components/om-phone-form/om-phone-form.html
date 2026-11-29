@@ -15,6 +15,19 @@
     </div>
   </header>
 
+  @if (asset()) {
+    <label class="om-date-picker" for="om-selected-date">
+      วันที่ทำงาน
+      <input
+        id="om-selected-date"
+        type="date"
+        [value]="selectedDate()"
+        [disabled]="isSaving() || isWorking()"
+        (change)="changeDate($event)"
+      />
+    </label>
+  }
+
   @if (isLoading()) {
     <section class="status-card" role="status">กำลังโหลดข้อมูลเครื่องจักร...</section>
 
@@ -43,12 +56,14 @@
 
     @if (view() === 'list') {
       <section class="om-job-list">
-        <h2>งาน OM ในวันนี้</h2>
-        @if (todayRecords().length === 0) {
-          <p>ไม่มีงาน OM ในวันนี้</p>
+        <h2>งาน OM ในวันที่เลือก</h2>
+        @if (errorMessage()) {
+          <p class="message error" role="alert">{{ errorMessage() }}</p>
+        } @else if (recordsForSelectedDate().length === 0) {
+          <p>ไม่มีงาน OM ในวันที่เลือก</p>
 
         } @else {
-          @for (record of todayRecords(); track record.id) {
+          @for (record of recordsForSelectedDate(); track record.id) {
             <button type="button" class="om-job" (click)="selectRecord(record)">
               <strong>{{ timeLabel(record) }}</strong>
               <span>{{ record.details }}</span>
@@ -57,7 +72,7 @@
           }
         }
 
-        <button type="button" class="save-button" (click)="createNew()">เพิ่มงาน OM</button>
+        <button type="button" class="save-button" [disabled]="!selectedDate()" (click)="createNew()">เพิ่มงาน OM</button>
 
         <button class="cancel-button" type="button" (click)="cancel()">
           กลับไปหน้าข้อมูลเครื่องจักร

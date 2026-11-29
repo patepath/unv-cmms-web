@@ -113,6 +113,56 @@ describe('WorkorderPhoneForm', () => {
     fixture.detectChanges();
   }
 
+  function changeDate(value: string): HTMLInputElement {
+    const input = fixture.nativeElement.querySelector('#workorder-selected-date') as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    return input;
+  }
+
+  it('defaults to today and lists orders for the chosen date including timestamp responses', () => {
+    expect((fixture.nativeElement.querySelector('#workorder-selected-date') as HTMLInputElement).value).toBe(day);
+    service.get.mockReturnValue(of([
+      order,
+      { ...order, id: 7, title: 'งานวันอื่น', scheduledDate: '2000-01-01T00:00:00+07:00' },
+    ]));
+    fixture = TestBed.createComponent(WorkorderPhoneForm);
+    fixture.detectChanges();
+    changeDate('2000-01-01');
+    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).toContain('งานวันอื่น');
+    button('เพิ่มใบสั่งงาน').click();
+    fixture.detectChanges();
+    fixture.componentInstance['form'].patchValue({ title: 'งานใหม่' });
+    button('บันทึกใบสั่งงาน').click();
+    expect(service.create.mock.calls[0][0].scheduledDate).toBe('2000-01-01');
+  });
+
+  it('shows an empty date explicitly and supports selecting another date', () => {
+    changeDate('2001-01-01');
+    expect(fixture.nativeElement.textContent).toContain('ไม่มีใบสั่งงานในวันที่เลือก');
+    changeDate('');
+    expect(fixture.nativeElement.textContent).toContain('กรุณาเลือกวันที่ทำงาน');
+    expect(button('เพิ่มใบสั่งงาน').disabled).toBe(true);
+    changeDate(day);
+    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(2);
+  });
+
+  it('preserves unsaved work and attachments when a date change is cancelled', () => {
+    selectFirstOrder();
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ยังไม่บันทึก' });
+    const file = new File(['image'], 'photo.jpg', { type: 'image/jpeg' });
+    completion()['mediaItems'].set([{ id: 'a', file, type: 'image', preview: '' }]);
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    expect(changeDate('2000-01-01').value).toBe(day);
+    expect(completion()['workCompletionForm'].controls.workDetails.value).toBe('ยังไม่บันทึก');
+    expect(completion()['mediaItems']()).toHaveLength(1);
+    changeDate('2000-01-01');
+    expect(fixture.nativeElement.querySelector('app-work-completion')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('งานวันอื่น');
+  });
+
   it('lists every order scheduled today regardless of equipment', () => {
     expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(2);
     expect(fixture.nativeElement.querySelector('[formControlName="asset"]')).toBeNull();

@@ -20,6 +20,10 @@ header {
   margin-bottom: 16px;
 }
 
+.om-date-picker {
+  margin-bottom: 14px;
+}
+
 header p {
   margin: 0 0 3px;
   color: #fa4616;

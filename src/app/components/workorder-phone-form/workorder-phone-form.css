@@ -1,5 +1,9 @@
 @import '../om-phone-form/om-phone-form.css';
 
+.workorder-date-picker {
+  margin-bottom: 14px;
+}
+
 .return-button {
   width: 100%;
 }

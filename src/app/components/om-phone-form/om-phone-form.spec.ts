@@ -106,6 +106,75 @@ describe('OmPhoneForm', () => {
     return fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance;
   }
 
+  function localDate(date: Date): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  function changeDate(value: string): HTMLInputElement {
+    const input = fixture.nativeElement.querySelector('#om-selected-date') as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    return input;
+  }
+
+  it('defaults to today and uses the selected local date for listing and creating jobs', () => {
+    expect((fixture.nativeElement.querySelector('#om-selected-date') as HTMLInputElement).value)
+      .toBe(localDate(today));
+    changeDate(localDate(yesterday));
+    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).toContain('งานเมื่อวาน');
+    expect(fixture.nativeElement.textContent).not.toContain('งานอีกชิ้น');
+    button('เพิ่มงาน OM').click();
+    fixture.detectChanges();
+    fixture.componentInstance['form'].patchValue({ details: 'งานใหม่' });
+    button('บันทึกงาน OM').click();
+    expect(service.create).toHaveBeenCalledWith(expect.objectContaining({
+      serviceDate: new Date(`${localDate(yesterday)}T08:00:00`).toISOString(),
+      endDate: new Date(`${localDate(yesterday)}T09:00:00`).toISOString(),
+    }));
+  });
+
+  it('reports an empty date and can return to a date with jobs', () => {
+    changeDate('2000-01-01');
+    expect(fixture.nativeElement.textContent).toContain('ไม่มีงาน OM ในวันที่เลือก');
+    changeDate('');
+    expect(fixture.nativeElement.textContent).toContain('กรุณาเลือกวันที่ทำงาน');
+    expect(button('เพิ่มงาน OM').disabled).toBe(true);
+    changeDate(localDate(today));
+    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(2);
+  });
+
+  it('keeps unsaved work and attachments when changing the date is cancelled', () => {
+    (fixture.nativeElement.querySelector('.om-job') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ยังไม่บันทึก' });
+    const file = new File(['image'], 'photo.jpg', { type: 'image/jpeg' });
+    completion()['mediaItems'].set([{ id: 'a', file, type: 'image', preview: '' }]);
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    expect(changeDate(localDate(yesterday)).value).toBe(localDate(today));
+    expect(completion()['workCompletionForm'].controls.workDetails.value).toBe('ยังไม่บันทึก');
+    expect(completion()['mediaItems']()).toHaveLength(1);
+    changeDate(localDate(yesterday));
+    expect(fixture.nativeElement.querySelector('app-work-completion')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('งานเมื่อวาน');
+  });
+
+  it('confirms before discarding a new job draft when changing the date', () => {
+    button('เพิ่มงาน OM').click();
+    fixture.detectChanges();
+    fixture.componentInstance['form'].patchValue({ details: 'ร่างงาน' });
+    fixture.componentInstance['form'].markAsDirty();
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    expect(changeDate(localDate(yesterday)).value).toBe(localDate(today));
+    expect(fixture.componentInstance['form'].controls.details.value).toBe('ร่างงาน');
+    changeDate(localDate(yesterday));
+    button('เพิ่มงาน OM').click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance['form'].controls.details.value).toBe('');
+    expect(fixture.componentInstance['form'].controls.date.value).toBe(localDate(yesterday));
+  });
+
   it('lists only today’s jobs and allows selecting a specific record', () => {
     expect(service.getByAssetIdAndType).toHaveBeenCalledWith(1, 'OM');
     expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(2);
@@ -228,6 +297,9 @@ describe('OmPhoneForm', () => {
     fixture.detectChanges();
     expect(button('กลับไปรายการงาน OM').disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('.back-button').disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('#om-selected-date') as HTMLInputElement).disabled)
+      .toBe(true);
+    expect(changeDate(localDate(yesterday)).value).toBe(localDate(today));
     request.next({ uploaded: [], failed: ['a.jpg'] });
     request.complete();
     fixture.detectChanges();

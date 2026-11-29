@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewChild, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Asset } from '../../interface';
@@ -27,8 +27,10 @@ export class WorkorderPhoneForm {
   private readonly formBuilder = inject(FormBuilder);
   private readonly assetService = inject(AssetService);
   private readonly workOrderService = inject(WorkOrderService);
+  @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
 
   protected readonly technicians = WORK_ORDER_TECHNICIANS;
+  protected readonly selectedDate = signal(this.localDate(new Date()));
   protected readonly asset = signal<Asset | null>(null);
   protected readonly orders = signal<WorkOrder[]>([]);
   protected readonly selectedOrder = signal<WorkOrder | null>(null);
@@ -61,9 +63,27 @@ export class WorkorderPhoneForm {
     this.loadAsset(equipmentCode);
   }
 
-  protected todayOrders(): WorkOrder[] {
-    const today = this.localDate(new Date());
-    return this.orders().filter((order) => order.scheduledDate.slice(0, 10) === today);
+  protected ordersForSelectedDate(): WorkOrder[] {
+    return this.orders().filter((order) => order.scheduledDate.slice(0, 10) === this.selectedDate());
+  }
+
+  protected changeDate(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (this.isSaving() || this.isWorking() || input.value === this.selectedDate()) {
+      input.value = this.selectedDate();
+      return;
+    }
+    if (
+      (this.workCompletion?.hasUnsavedChanges() ||
+        (this.view() === 'create' && this.form.dirty)) &&
+      !confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')
+    ) {
+      input.value = this.selectedDate();
+      return;
+    }
+    this.selectedDate.set(input.value);
+    this.showList();
+    if (!input.value) this.errorMessage.set('กรุณาเลือกวันที่ทำงาน');
   }
 
   protected createNew(): void {
@@ -71,7 +91,7 @@ export class WorkorderPhoneForm {
     this.form.reset({
       title: '',
       details: '',
-      date: this.localDate(new Date()),
+      date: this.selectedDate(),
       time: '09:00',
       priority: 'Medium',
       assignee: 'Unassigned',

@@ -25,13 +25,13 @@ export class OmPhoneForm {
   @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
 
   protected readonly asset = signal<Asset | null>(null);
+  protected readonly selectedDate = signal(this.localDate(new Date()));
   protected readonly records = signal<ServiceRecord[]>([]);
   protected readonly selectedRecord = signal<ServiceRecord | null>(null);
   protected readonly view = signal<'list' | 'create' | 'record'>('list');
-  protected todayRecords(): ServiceRecord[] {
-    const today = this.localDate(new Date());
+  protected recordsForSelectedDate(): ServiceRecord[] {
     return this.records().filter(
-      (record) => this.localDate(new Date(record.serviceDate)) === today,
+      (record) => this.localDate(new Date(record.serviceDate)) === this.selectedDate(),
     );
   }
   protected readonly isLoading = signal(true);
@@ -109,6 +109,33 @@ export class OmPhoneForm {
     void this.router.navigate(equipmentCode ? ['/equipment', equipmentCode] : ['/equipment']);
   }
 
+  protected changeDate(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (this.isSaving() || this.isWorking() || input.value === this.selectedDate()) {
+      input.value = this.selectedDate();
+      return;
+    }
+    if (
+      (this.workCompletion?.hasUnsavedChanges() ||
+        (this.view() === 'create' && this.form.dirty)) &&
+      !confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')
+    ) {
+      input.value = this.selectedDate();
+      return;
+    }
+    this.selectedDate.set(input.value);
+    if (this.view() === 'create') {
+      this.form.reset({
+        date: input.value,
+        startTime: '08:00',
+        endTime: '09:00',
+        details: '',
+      });
+    }
+    this.showList();
+    if (!input.value) this.errorMessage.set('กรุณาเลือกวันที่ทำงาน');
+  }
+
   protected showList(): void {
     this.errorMessage.set('');
     this.successMessage.set('');
@@ -130,6 +157,7 @@ export class OmPhoneForm {
   protected createNew(): void {
     this.errorMessage.set('');
     this.successMessage.set('');
+    this.form.patchValue({ date: this.selectedDate() });
     this.view.set('create');
   }
 

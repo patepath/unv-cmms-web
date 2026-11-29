@@ -55,6 +55,14 @@ the equipment on existing orders.
 
 Completed Work Order, OM and PM calendar entries are shown in green.
 
+The Work Order phone page defaults to today's local date and lists all orders
+scheduled for the selected date, regardless of equipment. New orders default
+to that date. Changing the date prompts before discarding unsaved work or attachments.
+
+The OM phone page also defaults to today's local date and lists the selected
+equipment's OM jobs for the chosen date. New jobs default to that date, and
+changing the date prompts before discarding unsaved work or attachments.
+
 On API startup, a one-time migration matches legacy `asset` values to a single,
 exact equipment code. The old database column is retained for unmatched or
 ambiguous values, which are reported in the API startup log and require manual
