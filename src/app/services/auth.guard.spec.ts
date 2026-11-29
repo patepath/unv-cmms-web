@@ -76,6 +76,13 @@ describe('authenticated routes', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it('opens login when the site root is requested without a session', async () => {
+    const harness = await RouterTestingHarness.create('/');
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect(harness.routeNativeElement).not.toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('waits for session validation before allowing a protected page', async () => {
     const harness = await RouterTestingHarness.create();
     const router = TestBed.inject(Router);

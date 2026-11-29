@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './services/auth.guard';
 
 export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'login' },
   {
     path: 'login',
     loadComponent: () => import('./components/login/login').then((m) => m.Login),
@@ -156,6 +157,5 @@ export const routes: Routes = [
       },
     ],
   },
-  { path: '', pathMatch: 'full', redirectTo: 'login' },
-  { path: '**', redirectTo: 'admin' },
+  { path: '**', redirectTo: 'login' },
 ];
