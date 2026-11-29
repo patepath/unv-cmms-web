@@ -2,9 +2,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Asset } from '../../interface';
+import { Asset, ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
-import { ServiceRecord, ServiceRecordService } from '../../services/service-record.service';
+import { AuthService } from '../../services/auth.service';
+import { ServiceRecordClosure } from '../../services/service-record-closure.service';
+import { Attachment, ServiceRecordService } from '../../services/service-record.service';
 import { map } from 'rxjs';
 
 type CalendarView = 'week' | 'month';
@@ -19,6 +21,7 @@ type CalendarDay = {
 @Component({
   selector: 'app-preventive-maintenance',
   imports: [ReactiveFormsModule],
+  providers: [ServiceRecordClosure],
   templateUrl: './preventive-maintenance.html',
   styleUrl: './preventive-maintenance.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,6 +31,9 @@ export class PreventiveMaintenance {
   private readonly route = inject(ActivatedRoute);
   private readonly assetService = inject(AssetService);
   private readonly serviceRecordService = inject(ServiceRecordService);
+  protected readonly auth = inject(AuthService);
+  protected readonly closer = inject(ServiceRecordClosure);
+  private formVersion = 0;
 
   protected readonly weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   protected readonly view = signal<CalendarView>('month');
@@ -40,13 +46,16 @@ export class PreventiveMaintenance {
   protected readonly isSaving = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly editingRecordId = signal<number | null>(null);
+  protected readonly savedAttachments = signal<Attachment[]>([]);
+  protected readonly previewImage = signal<Attachment | null>(null);
+  protected readonly previewZoom = signal(1);
 
   protected readonly planForm = this.formBuilder.nonNullable.group({
     assetId: [0, Validators.min(1)],
     date: [this.dateKey(new Date()), Validators.required],
     time: ['09:00', Validators.required],
     repeatInterval: ['none'],
-    repeatCount: [1, [Validators.required, Validators.min(1), Validators.max(366)]],
+    repeatEndDate: [''],
     details: ['', [Validators.required, Validators.maxLength(300)]],
   });
 
@@ -86,6 +95,16 @@ export class PreventiveMaintenance {
     () => new Map(this.assets().map((asset) => [asset.id, asset])),
   );
 
+  protected readonly editingRecord = computed(
+    () => this.records().find((record) => record.id === this.editingRecordId()) ?? null,
+  );
+
+  protected readonly isEditingCompleted = computed(() => this.editingRecord()?.isCompleted ?? false);
+  protected readonly editingRecordClosing = computed(() => {
+    const id = this.editingRecordId();
+    return id !== null && this.closer.pendingIds().has(id);
+  });
+
   constructor() {
     this.loadAssets();
     this.loadRecords();
@@ -122,6 +141,9 @@ export class PreventiveMaintenance {
 
   protected editRecord(record: ServiceRecord, event?: Event): void {
     event?.stopPropagation();
+    if (this.closer.pendingIds().has(record.id)) return;
+    this.formVersion++;
+    this.closer.error.set('');
     const date = new Date(record.serviceDate);
     this.editingRecordId.set(record.id);
     this.selectedDate.set(this.dateKey(date));
@@ -130,36 +152,87 @@ export class PreventiveMaintenance {
       date: this.dateKey(date),
       time: this.timeInputValue(date),
       repeatInterval: 'none',
-      repeatCount: 1,
+      repeatEndDate: '',
       details: record.details,
     });
+    this.planForm.markAsPristine();
+    this.applyPlanFormState(record);
+    this.loadAttachments(record.id);
     this.isFormOpen.set(true);
   }
 
   protected openForm(date = this.selectedDate()): void {
+    this.formVersion++;
+    this.closer.error.set('');
     this.editingRecordId.set(null);
     this.planForm.patchValue({
       assetId: 0,
       date,
       time: '09:00',
       repeatInterval: 'none',
-      repeatCount: 1,
+      repeatEndDate: '',
       details: '',
     });
+    this.planForm.markAsPristine();
+    this.applyPlanFormState(null);
+    this.savedAttachments.set([]);
     this.isFormOpen.set(true);
   }
 
   protected closeForm(): void {
+    this.formVersion++;
     this.isFormOpen.set(false);
     this.editingRecordId.set(null);
+    this.savedAttachments.set([]);
+  }
+
+  protected getAttachmentUrl(attachment: Attachment): string {
+    return this.serviceRecordService.getAttachmentDownloadUrl(attachment.id);
+  }
+
+  protected isImageAttachment(attachment: Attachment): boolean {
+    return attachment.fileType.startsWith('image/');
+  }
+
+  protected openImagePreview(attachment: Attachment): void {
+    this.previewZoom.set(1);
+    this.previewImage.set(attachment);
+  }
+
+  protected closeImagePreview(): void {
+    this.previewImage.set(null);
+  }
+
+  protected zoomIn(): void {
+    this.previewZoom.update((zoom) => Math.min(zoom + 0.25, 4));
+  }
+
+  protected zoomOut(): void {
+    this.previewZoom.update((zoom) => Math.max(zoom - 0.25, 0.5));
+  }
+
+  protected resetZoom(): void {
+    this.previewZoom.set(1);
+  }
+
+  protected isVideoAttachment(attachment: Attachment): boolean {
+    return attachment.fileType.startsWith('video/');
   }
 
   protected savePlan(): void {
-    if (this.planForm.invalid || this.isSaving()) {
+    if (this.planForm.invalid || this.isSaving() || this.isEditingCompleted() || this.editingRecordClosing()) {
       this.planForm.markAllAsTouched();
       return;
     }
     const value = this.planForm.getRawValue();
+    if (
+      this.editingRecordId() === null &&
+      value.repeatInterval !== 'none' &&
+      (!value.repeatEndDate || value.repeatEndDate < value.date)
+    ) {
+      this.errorMessage.set('กรุณาระบุวันที่สิ้นสุดที่ไม่ก่อนวันที่เริ่มงาน');
+      return;
+    }
     this.isSaving.set(true);
     this.errorMessage.set('');
     const draft = {
@@ -177,7 +250,7 @@ export class PreventiveMaintenance {
           : this.serviceRecordService.createRepeated({
               ...draft,
               repeatInterval: value.repeatInterval,
-              repeatCount: value.repeatCount,
+              repeatEndDate: this.toISOString(value.repeatEndDate, '23:59'),
             });
 
     request.subscribe({
@@ -199,6 +272,18 @@ export class PreventiveMaintenance {
         this.errorMessage.set(error.error?.error ?? 'ไม่สามารถบันทึกงาน PM ได้');
         this.isSaving.set(false);
       },
+    });
+  }
+
+  protected closeRecord(record: ServiceRecord, event?: Event, fromForm = false): void {
+    event?.stopPropagation();
+    if (this.isSaving()) return;
+    const formVersion = this.formVersion;
+    this.closer.close(record, fromForm && this.planForm.dirty, (updated) => {
+      this.records.update((records) =>
+        records.map((current) => (current.id === updated.id ? updated : current)),
+      );
+      if (fromForm && this.formVersion === formVersion) this.closeForm();
     });
   }
 
@@ -226,6 +311,26 @@ export class PreventiveMaintenance {
       month: 'long',
       year: 'numeric',
     }).format(this.parseDateKey(this.selectedDate()));
+  }
+
+  private applyPlanFormState(record: ServiceRecord | null): void {
+    this.planForm.enable();
+    if (record) {
+      this.planForm.controls.details.disable();
+      this.planForm.controls.repeatInterval.disable();
+      this.planForm.controls.repeatEndDate.disable();
+    }
+    if (record?.isCompleted) this.planForm.disable();
+  }
+
+  private loadAttachments(recordId: number): void {
+    this.serviceRecordService.getAttachments(recordId).subscribe({
+      next: (attachments) => {
+        if (this.editingRecordId() === recordId) this.savedAttachments.set(attachments);
+      },
+      error: (error: HttpErrorResponse) =>
+        this.errorMessage.set(error.error?.error ?? 'ไม่สามารถโหลดไฟล์แนบได้'),
+    });
   }
 
   private movePeriod(direction: number): void {
@@ -273,10 +378,12 @@ export class PreventiveMaintenance {
   private loadRecords(): void {
     this.isLoading.set(true);
     this.errorMessage.set('');
+
     this.serviceRecordService.get('PM').subscribe({
       next: (records) => {
         this.records.set([...records].sort((a, b) => a.serviceDate.localeCompare(b.serviceDate)));
         const nearestRecord = this.nearestRecord(records);
+
         if (nearestRecord) {
           const date = new Date(nearestRecord.serviceDate);
           this.visibleDate.set(date);

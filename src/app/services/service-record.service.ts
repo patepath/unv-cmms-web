@@ -2,25 +2,34 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { ServiceRecord } from '../interface';
 
-export type ServiceRecord = {
+export interface Attachment {
   id: number;
-  assetId: number;
-  recordType: 'OM' | 'PM';
-  serviceDate: string;
-  endDate?: string | null;
-  details: string;
+  serviceRecordId: number;
+  fileName: string;
+  filePath: string;
+  fileSize: number;
+  fileType: string;
   createdAt: string;
-  updatedAt: string;
-};
+}
 
 @Injectable({ providedIn: 'root' })
 export class ServiceRecordService {
   private readonly http = inject(HttpClient);
   private readonly url = `${environment.apiUrl}/serviceRecord/`;
+  private readonly attachmentUrl = `${environment.apiUrl}/attachment/`;
 
   get(type: 'OM' | 'PM'): Observable<ServiceRecord[]> {
     return this.http.get<ServiceRecord[]>(this.url, { params: { type } });
+  }
+
+  getById(id: number): Observable<ServiceRecord> {
+    return this.http.get<ServiceRecord>(`${this.url}${id}`);
+  }
+
+  getByAssetIdAndType(assetId: number, type: 'OM' | 'PM'): Observable<ServiceRecord[]> {
+    return this.http.get<ServiceRecord[]>(`${this.url}asset/${assetId}`, { params: { type } });
   }
 
   create(
@@ -33,7 +42,7 @@ export class ServiceRecordService {
   createRepeated(
     draft: Pick<ServiceRecord, 'assetId' | 'recordType' | 'serviceDate' | 'details'> & {
       repeatInterval: string;
-      repeatCount: number;
+      repeatEndDate: string;
     },
   ): Observable<ServiceRecord[]> {
     return this.http.post<ServiceRecord[]>(`${this.url}repeat`, draft);
@@ -41,9 +50,40 @@ export class ServiceRecordService {
 
   update(
     id: number,
-    draft: Pick<ServiceRecord, 'assetId' | 'recordType' | 'serviceDate' | 'details'> &
-      Partial<Pick<ServiceRecord, 'endDate'>>,
+    draft: Partial<
+      Pick<
+        ServiceRecord,
+        'assetId' | 'recordType' | 'serviceDate' | 'details' | 'workLog' | 'endDate' |
+        'isCompleted' | 'completedAt' | 'latitude' | 'longitude'
+      >
+    >,
   ): Observable<ServiceRecord> {
     return this.http.put<ServiceRecord>(`${this.url}${id}`, draft);
+  }
+
+  uploadAttachments(
+    serviceRecordId: number,
+    files: File[],
+  ): Observable<{ uploaded: Attachment[]; failed: string[] }> {
+    const formData = new FormData();
+    files.forEach((file) => {
+      formData.append('files', file);
+    });
+    return this.http.post<{ uploaded: Attachment[]; failed: string[] }>(
+      `${this.attachmentUrl}${serviceRecordId}/multiple`,
+      formData,
+    );
+  }
+
+  getAttachments(serviceRecordId: number): Observable<Attachment[]> {
+    return this.http.get<Attachment[]>(`${this.attachmentUrl}${serviceRecordId}`);
+  }
+
+  deleteAttachment(id: number): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.attachmentUrl}${id}`);
+  }
+
+  getAttachmentDownloadUrl(id: number): string {
+    return `${this.attachmentUrl}download/${id}`;
   }
 }

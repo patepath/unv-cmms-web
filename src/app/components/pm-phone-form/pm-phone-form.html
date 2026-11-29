@@ -1,15 +1,129 @@
 <main class="phone-page">
   <header>
-    <button type="button" class="back-button" aria-label="กลับ" (click)="cancel()">‹</button>
+    <button
+      type="button"
+      class="back-button"
+      aria-label="กลับ"
+      [disabled]="isSaving() || isWorking()"
+      (click)="cancel()"
+    >
+      ‹
+    </button>
     <div>
       <p>Preventive maintenance</p>
       <h1>บันทึกงาน PM</h1>
     </div>
   </header>
 
+  @if (asset()) {
+    <label class="pm-date-picker" for="pm-selected-date">
+      วันที่ทำ PM
+      <input
+        id="pm-selected-date"
+        type="date"
+        [value]="selectedDate()"
+        [disabled]="isSaving() || isWorking()"
+        (change)="changeDate($event)"
+      />
+    </label>
+  }
+
   @if (isLoading()) {
-    <section class="status-card" role="status">กำลังโหลดข้อมูลเครื่องจักร...</section>
-  } @else if (asset(); as equipment) {
+    <section class="status-card" role="status">กำลังโหลดข้อมูล...</section>
+  } @else if (errorMessage() && !selectedPMJob()) {
+    <section class="status-card error" role="alert">{{ errorMessage() }}</section>
+    @if (asset() && selectedDate()) {
+      <button class="cancel-button" type="button" (click)="retryPMJobs()">ลองอีกครั้ง</button>
+    }
+    <button class="cancel-button" (click)="cancel()">กลับไปหน้าข้อมูลเครื่องจักร</button>
+  } @else if (noPMJob()) {
+    <section class="status-card info" role="status"><p>ไม่มีงาน PM ในวันที่เลือก</p></section>
+    <button class="cancel-button" (click)="cancel()">กลับไปหน้าข้อมูลเครื่องจักร</button>
+  } @else if (pmJobs().length > 1 && !selectedPMJob()) {
+    <section class="om-job-list">
+      <h2>งาน PM ในวันที่เลือก</h2>
+      @for (job of pmJobs(); track job.id) {
+        <button type="button" class="om-job" (click)="selectedPMJob.set(job)">
+          <strong>{{ formatJobTime(job.serviceDate) }}</strong>
+          <span>{{ job.details }}</span>
+          <small>{{ job.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}</small>
+        </button>
+      }
+      <button class="cancel-button" type="button" (click)="cancel()">กลับไปหน้าข้อมูลเครื่องจักร</button>
+    </section>
+  } @else if (selectedPMJob(); as job) {
+    @if (asset(); as equipment) {
+      <section class="asset-card">
+        <span>{{ equipment.category.name || 'ไม่ระบุหมวดหมู่' }}</span>
+        <h2>{{ equipment.equipment_code }}</h2>
+        <dl>
+          <div>
+            <dt>อาคาร</dt>
+            <dd>{{ buildingLabel(equipment) }}</dd>
+          </div>
+          <div>
+            <dt>สถานที่</dt>
+            <dd>{{ equipment.location || '-' }}</dd>
+          </div>
+          <div>
+            <dt>ยี่ห้อ</dt>
+            <dd>{{ equipment.brand.name || '-' }}</dd>
+          </div>
+        </dl>
+      </section>
+    }
+    <section class="job-details-card">
+      <h3>งาน PM ในวันที่เลือก</h3>
+      <dl>
+        <div>
+          <dt>วันที่</dt>
+          <dd>{{ formatJobDate(job.serviceDate) }}</dd>
+        </div>
+        <div>
+          <dt>เวลา</dt>
+          <dd>{{ formatJobTime(job.serviceDate) }}</dd>
+        </div>
+        <div>
+          <dt>รายการบำรุงรักษา</dt>
+          <dd>{{ job.details }}</dd>
+        </div>
+        <div>
+          <dt>สถานะงาน</dt>
+          <dd>{{ job.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}</dd>
+        </div>
+      </dl>
+    </section>
+    <app-work-completion
+      [record]="job"
+      [showGps]="true"
+      [equipmentGps]="equipmentGps"
+      [canCloseJob]="auth.currentUser()?.role === 'Administrator' && !!auth.currentUser()?.isActive"
+      (recordUpdated)="onRecordUpdated($event)"
+      (savingChange)="isWorking.set($event)"
+      (authorizationFailed)="auth.refresh()"
+    >
+      @if (pmJobs().length > 1) {
+        <button class="cancel-button" type="button" [disabled]="isWorking()" (click)="showJobList()">
+          กลับไปรายการงาน PM
+        </button>
+      } @else {
+        <button class="cancel-button" type="button" [disabled]="isWorking()" (click)="cancel()">
+          กลับไปหน้าข้อมูลเครื่องจักร
+        </button>
+      }
+    </app-work-completion>
+    @if (auth.error()) {
+      <p role="alert">{{ auth.error() }}</p>
+      @if (auth.canRetry()) {
+        <button type="button" (click)="auth.refresh()">ลองตรวจสอบผู้ใช้อีกครั้ง</button>
+      }
+    }
+    @if ((!auth.currentUser()?.isActive || auth.currentUser()?.role !== 'Administrator') && !auth.isLoading() && !job.isCompleted) {
+      <button type="button" class="cancel-button" [disabled]="isWorking()" (click)="login()">
+        เข้าสู่ระบบด้วยบัญชี Administrator
+      </button>
+    }
+  } @else if (pmJobCheckCompleted() && asset(); as equipment) {
     <section class="asset-card">
       <span>{{ equipment.category.name || 'ไม่ระบุหมวดหมู่' }}</span>
       <h2>{{ equipment.equipment_code }}</h2>
@@ -28,23 +142,15 @@
         </div>
       </dl>
     </section>
-
     <form [formGroup]="form" (ngSubmit)="save()">
       <div class="date-time-row">
-        <label>
-          วันที่ทำงาน
-          <input type="date" formControlName="date" />
-        </label>
-        <label>
-          เวลา
-          <input type="time" formControlName="time" />
-        </label>
+        <label>วันที่ทำงาน<input type="date" formControlName="date" /></label>
+        <label>เวลา<input type="time" formControlName="time" /></label>
       </div>
-
       <div class="repeat-row">
         <label>
           รอบการทำซ้ำ
-          <select formControlName="repeatInterval">
+          <select class="form-select" formControlName="repeatInterval">
             <option value="none">ไม่ทำซ้ำ</option>
             <option value="daily">ทุกวัน</option>
             <option value="weekly">ทุกสัปดาห์</option>
@@ -55,18 +161,13 @@
             <option value="yearly">ทุกปี</option>
           </select>
         </label>
-        <label>
-          จำนวนครั้ง
-          <input
-            type="number"
-            min="1"
-            max="366"
-            formControlName="repeatCount"
-            [disabled]="form.controls.repeatInterval.value === 'none'"
-          />
-        </label>
+        @if (form.controls.repeatInterval.value !== 'none') {
+          <label>
+            ถึงวันที่
+            <input type="date" formControlName="repeatEndDate" [min]="form.controls.date.value" />
+          </label>
+        }
       </div>
-
       <label>
         รายการบำรุงรักษา
         <textarea
@@ -75,14 +176,12 @@
           placeholder="บันทึกการตรวจเช็ก การทำความสะอาด การเปลี่ยนชิ้นส่วน และผลการดำเนินงาน"
         ></textarea>
       </label>
-
       @if (successMessage()) {
         <div class="message success" role="status">{{ successMessage() }}</div>
       }
       @if (errorMessage()) {
         <div class="message error" role="alert">{{ errorMessage() }}</div>
       }
-
       <button class="save-button" type="submit" [disabled]="isSaving()">
         {{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกงาน PM' }}
       </button>
@@ -90,7 +189,5 @@
         กลับไปหน้าข้อมูลเครื่องจักร
       </button>
     </form>
-  } @else {
-    <section class="status-card error" role="alert">{{ errorMessage() }}</section>
   }
 </main>

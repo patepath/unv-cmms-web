@@ -1,0 +1,170 @@
+<div class="container-fluid overflow-auto">
+  <form [formGroup]="userForm" (ngSubmit)="save()">
+    <div class="d-flex flex-column">
+      @if (errorMessage) {
+        <div class="alert alert-danger" role="alert">{{ errorMessage }}</div>
+      }
+
+      @if (passwordMessage) {
+        <div class="alert alert-success" role="status">{{ passwordMessage }}</div>
+      }
+
+      @if (isLoading) {
+        <p role="status">กำลังโหลดข้อมูลผู้ใช้งาน...</p>
+      }
+
+      <div class="form-group user-field">
+        <label for="username">ชื่อผู้ใช้</label>
+        <input
+          id="username"
+          type="text"
+          class="form-control"
+          formControlName="username"
+          maxlength="100"
+        />
+      </div>
+
+      <div class="form-group user-field mt-2">
+        <label for="fullName">ชื่อ-นามสกุล</label>
+        <input
+          id="fullName"
+          type="text"
+          class="form-control"
+          formControlName="fullName"
+          maxlength="200"
+        />
+      </div>
+
+      @if (userId === null && !loadFailed) {
+        <div [formGroup]="passwordForm">
+          <div class="form-group user-field mt-2">
+            <label for="new-password">รหัสผ่าน</label>
+            <input
+              id="new-password"
+              type="password"
+              class="form-control"
+              formControlName="password"
+              autocomplete="new-password"
+            />
+          </div>
+
+          <div class="form-group user-field mt-2">
+            <label for="new-confirm-password">ยืนยันรหัสผ่าน</label>
+            <input
+              id="new-confirm-password"
+              type="password"
+              class="form-control"
+              formControlName="confirmPassword"
+              autocomplete="new-password"
+            />
+          </div>
+
+          @if (passwordError) {
+            <div class="text-danger mt-2" role="alert">{{ passwordError }}</div>
+          }
+        </div>
+
+      } @else if (userId !== null) {
+        <div class="mt-2">
+          <button
+            type="button"
+            class="btn btn-outline-primary"
+            [disabled]="isLoading || loadFailed || isSaving"
+            (click)="openPasswordDialog()"
+          >
+            เปลี่ยนรหัสผ่าน
+          </button>
+        </div>
+      }
+
+      <div class="form-group user-field mt-2">
+        <label for="role">บทบาท</label>
+        <select id="role" class="form-select" formControlName="role">
+          <option value="Administrator">Administrator</option>
+          <option value="Technician">Technician</option>
+        </select>
+      </div>
+
+      <div class="form-group user-field mt-2">
+        <label for="isActive">สถานะ</label>
+        <select id="isActive" class="form-select" formControlName="isActive">
+          <option [ngValue]="true">ใช้งาน</option>
+          <option [ngValue]="false">ไม่ใช้งาน</option>
+        </select>
+      </div>
+
+      <div class="form-group mt-4">
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="isSaving || isLoading || loadFailed"
+        >
+          {{ isSaving ? 'กำลังบันทึก...' : 'บันทึก' }}
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-secondary ms-2"
+          [disabled]="isSaving"
+          (click)="cancel()"
+        >
+          ยกเลิก
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+
+@if (userId !== null) {
+  <dialog
+    #passwordDialog
+    class="password-dialog"
+    aria-labelledby="password-dialog-title"
+    (cancel)="onDialogCancel($event)"
+  >
+    <form [formGroup]="passwordForm" (ngSubmit)="changePassword()">
+      <h2 id="password-dialog-title">เปลี่ยนรหัสผ่าน</h2>
+
+      @if (passwordError) {
+        <div class="alert alert-danger" role="alert">{{ passwordError }}</div>
+      }
+
+      <div class="form-group mt-2">
+        <label for="change-password">รหัสผ่าน</label>
+        <input
+          id="change-password"
+          type="password"
+          class="form-control"
+          formControlName="password"
+          autocomplete="new-password"
+        />
+      </div>
+
+      <div class="form-group mt-2">
+        <label for="change-confirm-password">ยืนยันรหัสผ่าน</label>
+        <input
+          id="change-confirm-password"
+          type="password"
+          class="form-control"
+          formControlName="confirmPassword"
+          autocomplete="new-password"
+        />
+      </div>
+
+      <div class="mt-4">
+        <button type="submit" class="btn btn-primary" [disabled]="isChangingPassword">
+          {{ isChangingPassword ? 'กำลังบันทึก...' : 'บันทึก' }}
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-secondary ms-2"
+          [disabled]="isChangingPassword"
+          (click)="closePasswordDialog()"
+        >
+          ยกเลิก
+        </button>
+      </div>
+    </form>
+  </dialog>
+}

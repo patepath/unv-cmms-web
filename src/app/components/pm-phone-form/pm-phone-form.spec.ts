@@ -1,22 +1,508 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-
+import { signal } from '@angular/core';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { Subject, of, throwError } from 'rxjs';
+import { vi } from 'vitest';
+import { By } from '@angular/platform-browser';
+import { AssetService } from '../../services/asset.service';
+import { AuthService } from '../../services/auth.service';
+import { User } from '../../services/user.service';
+import { ServiceRecordService } from '../../services/service-record.service';
+import { WorkOrderService } from '../../services/work-order.service';
 import { PmPhoneForm } from './pm-phone-form';
+import { WorkCompletion } from '../work-completion/work-completion';
 
 describe('PmPhoneForm', () => {
-  let component: PmPhoneForm;
   let fixture: ComponentFixture<PmPhoneForm>;
+  const currentUser = signal<User | null>(null);
+  const refresh = vi.fn();
+  const job = {
+    id: 5,
+    assetId: 1,
+    recordType: 'PM' as const,
+    serviceDate: new Date().toISOString(),
+    details: 'ตรวจเครื่อง',
+    workLog: '',
+    isCompleted: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  let service: {
+    getByAssetIdAndType: ReturnType<typeof vi.fn>;
+    getAttachments: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+    uploadAttachments: ReturnType<typeof vi.fn>;
+    getAttachmentDownloadUrl: ReturnType<typeof vi.fn>;
+    deleteAttachment: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
+    currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
+    refresh.mockReset();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    service = {
+      getByAssetIdAndType: vi.fn().mockReturnValue(of([job])),
+      getAttachments: vi.fn().mockReturnValue(of([])),
+      update: vi.fn().mockImplementation((_id, draft) => of({ ...job, ...draft })),
+      uploadAttachments: vi.fn(),
+      getAttachmentDownloadUrl: vi.fn().mockReturnValue('/attachment'),
+      deleteAttachment: vi.fn(),
+    };
     await TestBed.configureTestingModule({
       imports: [PmPhoneForm],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ equipmentCode: 'A1' }) } },
+        },
+        {
+          provide: AssetService,
+          useValue: {
+            getByEquipmentCode: () =>
+              of({ id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [] }),
+          },
+        },
+        { provide: ServiceRecordService, useValue: service },
+        { provide: WorkOrderService, useValue: {} },
+        { provide: AuthService, useValue: {
+          currentUser, refresh, error: signal(''), canRetry: signal(false), isLoading: signal(false),
+        } },
+      ],
     }).compileComponents();
-
     fixture = TestBed.createComponent(PmPhoneForm);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+    fixture.detectChanges();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  afterEach(() => {
+    vi.restoreAllMocks();
+    history.replaceState(null, '');
+  });
+
+  function button(label: string): HTMLButtonElement {
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    const found = buttons.find((element) => element.textContent?.trim() === label);
+    if (!found) throw new Error(`Button not found: ${label}`);
+    return found;
+  }
+
+  function completion(): WorkCompletion {
+    return fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance;
+  }
+
+  function chooseDate(value: string): void {
+    const input = fixture.nativeElement.querySelector('#pm-selected-date') as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  it('only allows administrators to close PM on mobile but still allows saving work', () => {
+    currentUser.set({ id: 2, username: 'tech', fullName: 'Tech', role: 'Technician', isActive: true });
+    fixture.detectChanges();
+    expect(Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .some((element) => element.textContent?.trim() === 'ปิดงาน')).toBe(false);
+    completion()['saveWorkCompletion'](true);
+    expect(service.update).not.toHaveBeenCalled();
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    button('บันทึกการปฏิบัติงาน').click();
+    expect(service.update).toHaveBeenCalledWith(5, expect.not.objectContaining({ isCompleted: true }));
+  });
+
+  it('refreshes authorization when closing PM is rejected', () => {
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    service.update.mockReturnValueOnce(throwError(() => ({ status: 403, error: { error: 'ไม่มีสิทธิ์ปิดงาน' } })));
+    button('ปิดงาน').click();
+    fixture.detectChanges();
+    expect(refresh).toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('ไม่มีสิทธิ์ปิดงาน');
+  });
+
+  it('preserves the selected PM date on login and warns about unsaved work', () => {
+    const chosenJob = { ...job, serviceDate: new Date(2026, 2, 2, 10).toISOString() };
+    service.getByAssetIdAndType.mockReturnValue(of([chosenJob]));
+    chooseDate('2026-03-02');
+    currentUser.set({ id: 2, username: 'tech', fullName: 'Tech', role: 'Technician', isActive: true });
+    fixture.detectChanges();
+    completion()['workCompletionForm'].markAsDirty();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    vi.mocked(window.confirm).mockReturnValue(false);
+    button('เข้าสู่ระบบด้วยบัญชี Administrator').click();
+    expect(navigate).not.toHaveBeenCalled();
+    vi.mocked(window.confirm).mockReturnValue(true);
+    button('เข้าสู่ระบบด้วยบัญชี Administrator').click();
+    expect(navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { returnUrl: '/pm-phone-frm?equipmentCode=A1&date=2026-03-02' },
+      state: { equipmentCode: 'A1', equipmentGps: null },
+    });
+  });
+
+  it('restores a valid selected PM date after login', () => {
+    const params = TestBed.inject(ActivatedRoute).snapshot.queryParamMap;
+    vi.spyOn(params, 'get').mockImplementation((name) =>
+      name === 'equipmentCode' ? 'A1' : name === 'date' ? '2026-03-02' : null,
+    );
+    service.getByAssetIdAndType.mockReturnValue(of([
+      { ...job, serviceDate: new Date(2026, 2, 2, 10).toISOString() },
+    ]));
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#pm-selected-date') as HTMLInputElement).value).toBe('2026-03-02');
+    expect(fixture.componentInstance['selectedPMJob']()).not.toBeNull();
+  });
+
+  it('defaults to the local current date and loads the job for a selected local date', () => {
+    const dateInput = fixture.nativeElement.querySelector('#pm-selected-date') as HTMLInputElement;
+    const today = new Date();
+    const todayLabel = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    expect(dateInput.value).toBe(todayLabel);
+    const selectedJob = {
+      ...job,
+      id: 8,
+      serviceDate: new Date(2026, 2, 2, 0, 30).toISOString(),
+      details: 'งานวันที่เลือก',
+    };
+    service.getByAssetIdAndType.mockReturnValue(of([job, selectedJob]));
+    chooseDate('2026-03-02');
+
+    expect(service.getByAssetIdAndType).toHaveBeenLastCalledWith(1, 'PM');
+    expect(fixture.nativeElement.textContent).toContain('งานวันที่เลือก');
+    expect(fixture.componentInstance['selectedPMJob']()?.id).toBe(8);
+  });
+
+  it('shows all jobs on the selected date and lets the user work on each job', () => {
+    const date = '2026-03-02';
+    const first = { ...job, id: 6, serviceDate: new Date(2026, 2, 2, 8).toISOString(), details: 'งานแรก' };
+    const second = { ...job, id: 7, serviceDate: new Date(2026, 2, 2, 10).toISOString(), details: 'งานที่สอง' };
+    service.getByAssetIdAndType.mockReturnValue(of([first, second]));
+    service.update.mockImplementation((id, draft) => of({ ...second, ...draft, id }));
+    chooseDate(date);
+    const jobs = fixture.nativeElement.querySelectorAll('.om-job') as NodeListOf<HTMLButtonElement>;
+    expect(jobs).toHaveLength(2);
+    jobs[1].click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('งานที่สอง');
+    expect(completion().record.id).toBe(7);
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    button('บันทึกการปฏิบัติงาน').click();
+    expect(service.update.mock.calls[0][0]).toBe(7);
+    button('กลับไปรายการงาน PM').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(2);
+  });
+
+  it('does not show attachments from a previously selected date', () => {
+    const firstAttachments = new Subject<{ id: number; fileName: string; fileType: string }[]>();
+    const secondAttachments = new Subject<{ id: number; fileName: string; fileType: string }[]>();
+    service.getAttachments.mockReturnValueOnce(firstAttachments).mockReturnValueOnce(secondAttachments);
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    service.getByAssetIdAndType.mockReturnValue(of([
+      { ...job, id: 8, serviceDate: new Date(2026, 2, 2, 10).toISOString() },
+    ]));
+    chooseDate('2026-03-02');
+    secondAttachments.next([{ id: 8, fileName: 'new.jpg', fileType: 'image/jpeg' }]);
+    firstAttachments.next([{ id: 7, fileName: 'old.jpg', fileType: 'image/jpeg' }]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('new.jpg');
+    expect(fixture.nativeElement.textContent).not.toContain('old.jpg');
+  });
+
+  it('allows another date after no job or a load error', () => {
+    service.getByAssetIdAndType.mockReturnValue(of([]));
+    chooseDate('2026-03-02');
+    expect(fixture.nativeElement.textContent).toContain('ไม่มีงาน PM ในวันที่เลือก');
+    expect(fixture.nativeElement.querySelector('#pm-selected-date')).not.toBeNull();
+
+    service.getByAssetIdAndType.mockReturnValue(throwError(() => ({ error: { error: 'โหลดไม่สำเร็จ' } })));
+    chooseDate('2026-03-03');
+    expect(fixture.nativeElement.textContent).toContain('โหลดไม่สำเร็จ');
+    service.getByAssetIdAndType.mockReturnValue(of([]));
+    button('ลองอีกครั้ง').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('ไม่มีงาน PM ในวันที่เลือก');
+  });
+
+  it('does not replace the selected date with an earlier pending response', () => {
+    const first = new Subject<typeof job[]>();
+    const second = new Subject<typeof job[]>();
+    service.getByAssetIdAndType.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    chooseDate('2026-03-02');
+    chooseDate('2026-03-03');
+    second.next([{ ...job, id: 7, serviceDate: new Date(2026, 2, 3, 10).toISOString(), details: 'วันที่สาม' }]);
+    first.next([{ ...job, id: 6, serviceDate: new Date(2026, 2, 2, 10).toISOString(), details: 'วันที่สอง' }]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('วันที่สาม');
+    expect(fixture.nativeElement.textContent).not.toContain('วันที่สอง');
+  });
+
+  it('keeps unsaved work when the user cancels changing the date', () => {
+    const oldDate = (fixture.nativeElement.querySelector('#pm-selected-date') as HTMLInputElement).value;
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ยังไม่บันทึก' });
+    completion()['workCompletionForm'].markAsDirty();
+    vi.mocked(window.confirm).mockReturnValue(false);
+    const calls = service.getByAssetIdAndType.mock.calls.length;
+    chooseDate('2026-03-02');
+    expect((fixture.nativeElement.querySelector('#pm-selected-date') as HTMLInputElement).value).toBe(oldDate);
+    expect(completion()['workCompletionForm'].value.workDetails).toBe('ยังไม่บันทึก');
+    expect(service.getByAssetIdAndType).toHaveBeenCalledTimes(calls);
+  });
+
+  it('prompts before leaving a job with unsaved media for the job list', () => {
+    service.getByAssetIdAndType.mockReturnValue(of([
+      { ...job, id: 6, serviceDate: new Date(2026, 2, 2, 8).toISOString() },
+      { ...job, id: 7, serviceDate: new Date(2026, 2, 2, 10).toISOString() },
+    ]));
+    chooseDate('2026-03-02');
+    (fixture.nativeElement.querySelector('.om-job') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const file = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+    completion()['mediaItems'].set([{ id: 'a', file, type: 'image', preview: '' }]);
+    vi.mocked(window.confirm).mockReturnValue(false);
+    button('กลับไปรายการงาน PM').click();
+    fixture.detectChanges();
+    expect(completion().record.id).toBe(6);
+    expect(completion()['mediaItems']()).toHaveLength(1);
+    vi.mocked(window.confirm).mockReturnValue(true);
+    button('กลับไปรายการงาน PM').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(2);
+  });
+
+  it('closes the job and saves the work details and completion time', () => {
+    completion()['workCompletionForm'].setValue({
+      workDetails: 'เปลี่ยนอะไหล่',
+      machineStatus: 'adjustment',
+    });
+    const before = Date.now();
+    button('ปิดงาน').click();
+    fixture.detectChanges();
+
+    expect(service.update).toHaveBeenCalledOnce();
+    const [id, draft] = service.update.mock.calls[0];
+    expect(id).toBe(job.id);
+    expect(draft.isCompleted).toBe(true);
+    expect(Date.parse(draft.completedAt)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(draft.completedAt)).toBeLessThanOrEqual(Date.now());
+    expect(draft).not.toHaveProperty('details');
+    expect(draft.workLog).toBe('สถานะเครื่องจักร: มีปรับแต่ง\nรายละเอียดการปฏิบัติงาน: เปลี่ยนอะไหล่');
+    expect(fixture.nativeElement.textContent).toContain('ปิดงานแล้ว');
+    expect(fixture.nativeElement.textContent).toContain('ปิดงาน PM เรียบร้อยแล้ว');
+    expect(completion()['workCompletionForm'].disabled).toBe(true);
+    expect(
+      Array.from(fixture.nativeElement.querySelectorAll('button')).some(
+        (element) => (element as HTMLButtonElement).textContent?.trim() === 'ปิดงาน',
+      ),
+    ).toBe(false);
+  });
+
+  it('displays a completed job and its attachments without allowing changes', () => {
+    service.getByAssetIdAndType.mockReturnValue(
+      of([{ ...job, latitude: 0, longitude: 100, isCompleted: true, workLog: 'สถานะเครื่องจักร: ปกติ\nรายละเอียดการปฏิบัติงาน: เสร็จแล้ว' }]),
+    );
+    service.getAttachments.mockReturnValue(
+      of([{ id: 7, fileName: 'a.jpg', fileType: 'image/jpeg' }]),
+    );
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('textarea').value).toBe('เสร็จแล้ว');
+    expect(fixture.nativeElement.querySelector('textarea').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('select').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('img')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('input[type="file"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.remove-media-button')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button[type="submit"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('พิกัดที่บันทึก: 0.000000, 100.000000');
+    expect(fixture.nativeElement.textContent).not.toContain('บันทึกพิกัด GPS');
+
+    completion()['saveWorkCompletion']();
+    completion()['deleteSavedAttachment'](7);
+    expect(service.update).not.toHaveBeenCalled();
+    expect(service.uploadAttachments).not.toHaveBeenCalled();
+    expect(service.deleteAttachment).not.toHaveBeenCalled();
+  });
+
+  it('still opens a saved PM image in the shared lightbox', () => {
+    service.getAttachments.mockReturnValue(
+      of([{ id: 7, fileName: 'a.jpg', fileType: 'image/jpeg' }]),
+    );
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    const preview = fixture.nativeElement.querySelector('[aria-label="ดูรูป a.jpg"]') as HTMLButtonElement;
+    preview.click();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('.image-lightbox') as HTMLElement;
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('/attachment');
+    (dialog.querySelector('[aria-label="ปิด"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.image-lightbox')).toBeNull();
+  });
+
+  it('saves without closing when using the normal save button', () => {
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    button('บันทึกการปฏิบัติงาน').click();
+    expect(service.update.mock.calls[0][1]).not.toHaveProperty('isCompleted');
+    expect(service.update.mock.calls[0][1]).not.toHaveProperty('completedAt');
+  });
+
+  it('loads the saved work log for editing and replaces it without changing job details', () => {
+    service.getByAssetIdAndType.mockReturnValue(
+      of([{ ...job, workLog: 'สถานะเครื่องจักร: ใช้งานไม่ได้\nรายละเอียดการปฏิบัติงาน: ผลเดิม\nบรรทัดที่สอง' }]),
+    );
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+
+    const form = completion()['workCompletionForm'];
+    expect(form.getRawValue()).toEqual({
+      workDetails: 'ผลเดิม\nบรรทัดที่สอง',
+      machineStatus: 'not-working',
+    });
+    expect(fixture.nativeElement.textContent).toContain('ตรวจเครื่อง');
+    expect(fixture.nativeElement.querySelector('[formControlName="details"]')).toBeNull();
+
+    form.setValue({ workDetails: 'ผลใหม่', machineStatus: 'normal' });
+    button('บันทึกการปฏิบัติงาน').click();
+    const draft = service.update.mock.calls[0][1];
+    expect(draft).not.toHaveProperty('details');
+    expect(draft.workLog).toBe('สถานะเครื่องจักร: ปกติ\nรายละเอียดการปฏิบัติงาน: ผลใหม่');
+    expect(form.getRawValue()).toEqual({ workDetails: 'ผลใหม่', machineStatus: 'normal' });
+    expect(fixture.componentInstance['selectedPMJob']()?.details).toBe(job.details);
+  });
+
+  it('loads an existing plain-text work log without discarding it', () => {
+    service.getByAssetIdAndType.mockReturnValue(of([{ ...job, workLog: 'ผลการตรวจเดิม' }]));
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    expect(completion()['workCompletionForm'].getRawValue()).toEqual({
+      workDetails: 'ผลการตรวจเดิม',
+      machineStatus: 'normal',
+    });
+  });
+
+  it('does not close when required work details are missing', () => {
+    button('ปิดงาน').click();
+    expect(service.update).not.toHaveBeenCalled();
+  });
+
+  it('waits for selected files to finish loading before closing', () => {
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    completion()['pendingMediaReads'].set(1);
+    fixture.detectChanges();
+
+    expect(button('ปิดงาน').disabled).toBe(true);
+    completion()['saveWorkCompletion'](true);
+    expect(service.update).not.toHaveBeenCalled();
+    expect(window.confirm).not.toHaveBeenCalled();
+  });
+
+  it('does not save or upload when the user cancels closing the job', () => {
+    vi.mocked(window.confirm).mockReturnValue(false);
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    const file = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+    completion()['mediaItems'].set([{ id: 'a', file, type: 'image', preview: '' }]);
+
+    button('ปิดงาน').click();
+
+    expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน PM?');
+    expect(service.update).not.toHaveBeenCalled();
+    expect(service.uploadAttachments).not.toHaveBeenCalled();
+    expect(completion()['workCompletionForm'].value.workDetails).toBe('ตรวจแล้ว');
+    expect(completion()['mediaItems']()).toHaveLength(1);
+  });
+
+  it('keeps the normal save even if an attachment upload fails', () => {
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    const file = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+    completion()['mediaItems'].set([{ id: 'a', file, type: 'image', preview: '' }]);
+    service.uploadAttachments.mockReturnValue(
+      throwError(() => ({ error: { error: 'อัปโหลดไม่สำเร็จ' } })),
+    );
+
+    button('บันทึกการปฏิบัติงาน').click();
+    fixture.detectChanges();
+    expect(service.update).toHaveBeenCalledOnce();
+    expect(service.update.mock.calls[0][1].workLog).toContain('ตรวจแล้ว');
+    expect(fixture.nativeElement.textContent).toContain('บันทึกการปฏิบัติงาน PM เรียบร้อยแล้ว');
+    expect(fixture.nativeElement.textContent).toContain('อัปโหลดไม่สำเร็จ');
+    expect(completion()['mediaItems']()).toHaveLength(1);
+  });
+
+  it('keeps failed attachments and does not close until uploads succeed', () => {
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    const uploaded = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+    const failed = new File(['b'], 'b.jpg', { type: 'image/jpeg' });
+    completion()['mediaItems'].set([
+      { id: 'a', file: uploaded, type: 'image', preview: '' },
+      { id: 'b', file: failed, type: 'image', preview: '' },
+    ]);
+    service.uploadAttachments.mockReturnValue(
+      of({
+        uploaded: [{ id: 7, fileName: 'a.jpg', fileType: 'image/jpeg' }],
+        failed: ['b.jpg'],
+      }),
+    );
+
+    button('ปิดงาน').click();
+    fixture.detectChanges();
+    expect(service.update).not.toHaveBeenCalled();
+    expect(
+      completion()
+        ['mediaItems']()
+        .map((item) => item.file.name),
+    ).toEqual(['b.jpg']);
+    expect(fixture.nativeElement.textContent).toContain('อัปโหลดไฟล์ไม่สำเร็จ: b.jpg');
+
+    service.uploadAttachments.mockReturnValue(
+      of({ uploaded: [{ id: 8, fileName: 'b.jpg', fileType: 'image/jpeg' }], failed: [] }),
+    );
+    button('ปิดงาน').click();
+    expect(service.uploadAttachments.mock.calls[1][1]).toEqual([failed]);
+    expect(service.update.mock.calls[0][1].isCompleted).toBe(true);
+  });
+
+  it('shows a save error without losing the form', () => {
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    service.update.mockReturnValue(throwError(() => ({ error: { error: 'บันทึกไม่สำเร็จ' } })));
+    button('ปิดงาน').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('บันทึกไม่สำเร็จ');
+    expect(completion()['workCompletionForm'].value.workDetails).toBe('ตรวจแล้ว');
+    expect(button('ปิดงาน').disabled).toBe(false);
+  });
+
+  it('saves the equipment GPS only when requested and keeps unsaved work details', () => {
+    history.replaceState({ equipmentCode: 'A1', equipmentGps: { latitude: 0, longitude: 100.123456 } }, '');
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ยังไม่ได้บันทึก' });
+
+    expect(service.update).not.toHaveBeenCalled();
+    button('บันทึกพิกัด GPS').click();
+    fixture.detectChanges();
+
+    expect(service.update).toHaveBeenCalledWith(5, {
+      assetId: 1, recordType: 'PM', serviceDate: job.serviceDate,
+      latitude: 0, longitude: 100.123456,
+    });
+    expect(completion()['workCompletionForm'].value.workDetails).toBe('ยังไม่ได้บันทึก');
+    expect(fixture.nativeElement.textContent).toContain('พิกัดที่บันทึก: 0.000000, 100.123456');
+  });
+
+  it('shows GPS save errors and prevents saving without equipment coordinates', () => {
+    history.replaceState({ equipmentCode: 'A1', equipmentGps: { latitude: 13, longitude: 100 } }, '');
+    service.update.mockReturnValue(throwError(() => ({ error: { error: 'บันทึกพิกัดไม่สำเร็จ' } })));
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    button('บันทึกพิกัด GPS').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('บันทึกพิกัดไม่สำเร็จ');
+    history.replaceState({ equipmentCode: 'OTHER', equipmentGps: { latitude: 13, longitude: 100 } }, '');
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('ไม่มีพิกัดจากหน้าเครื่องจักร');
+    expect(fixture.nativeElement.textContent).not.toContain('บันทึกพิกัด GPS');
   });
 });

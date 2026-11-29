@@ -4,6 +4,52 @@ export interface DataTable {
   dataRows: string[][];
 }
 
+export type ServiceRecord = {
+  id: number;
+  assetId: number;
+  recordType: 'OM' | 'PM';
+  serviceDate: string;
+  endDate?: string | null;
+  details: string;
+  workLog: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  isCompleted: boolean;
+  createdAt: string;
+  completedAt?: string | null;
+  updatedAt: string;
+};
+
+export type GpsCoordinates = { latitude: number; longitude: number };
+
+export function equipmentGpsFromState(state: unknown, equipmentCode: string): GpsCoordinates | null {
+  if (
+    !state ||
+    typeof state !== 'object' ||
+    !('equipmentCode' in state) ||
+    state.equipmentCode !== equipmentCode ||
+    !('equipmentGps' in state)
+  ) return null;
+  const gps = state.equipmentGps;
+  if (
+    !gps ||
+    typeof gps !== 'object' ||
+    !('latitude' in gps) ||
+    !('longitude' in gps) ||
+    typeof gps.latitude !== 'number' ||
+    typeof gps.longitude !== 'number' ||
+    !Number.isFinite(gps.latitude) ||
+    !Number.isFinite(gps.longitude) ||
+    gps.latitude < -90 ||
+    gps.latitude > 90 ||
+    gps.longitude < -180 ||
+    gps.longitude > 180
+  ) {
+    return null;
+  }
+  return { latitude: gps.latitude, longitude: gps.longitude };
+}
+
 export type Category = {
   id: number;
   name: string;
@@ -119,6 +165,8 @@ export type Asset = {
   category_id: number | null;
   category: Category;
   location: string;
+  latitude?: number | null;
+  longitude?: number | null;
   floor: string;
   asset_no: string;
   asset_tag: string;

@@ -27,31 +27,26 @@
 
       <form [formGroup]="loginForm" (ngSubmit)="submit()" novalidate>
         <div class="field-group">
-          <label for="email">Email address</label>
+          <label for="username">Username</label>
           <input
-            id="email"
-            type="email"
-            formControlName="email"
+            id="username"
+            type="text"
+            formControlName="username"
             autocomplete="username"
-            placeholder="name@kmutt.ac.th"
+            placeholder="Enter your username"
             [attr.aria-invalid]="
-              loginForm.controls.email.invalid && loginForm.controls.email.touched
+              loginForm.controls.username.invalid && loginForm.controls.username.touched
             "
-            [attr.aria-describedby]="loginForm.controls.email.touched ? 'email-error' : null"
+            [attr.aria-describedby]="loginForm.controls.username.touched ? 'username-error' : null"
           />
-          @if (loginForm.controls.email.touched && loginForm.controls.email.hasError('required')) {
-            <span class="field-error" id="email-error">Enter your email address.</span>
-          } @else if (
-            loginForm.controls.email.touched && loginForm.controls.email.hasError('email')
-          ) {
-            <span class="field-error" id="email-error">Enter a valid email address.</span>
+          @if (loginForm.controls.username.touched && loginForm.controls.username.hasError('required')) {
+            <span class="field-error" id="username-error">Enter your username.</span>
           }
         </div>
 
         <div class="field-group">
           <div class="field-label-row">
             <label for="password">Password</label>
-            <a href="/" class="utility-link">Forgot password?</a>
           </div>
           <div class="password-field">
             <input
@@ -84,15 +79,17 @@
           }
         </div>
 
-        <button class="submit-button" type="submit">
-          Sign in <span aria-hidden="true">→</span>
+        <button class="submit-button" type="submit" [disabled]="isLoading()">
+          {{ isLoading() ? 'Signing in...' : 'Sign in' }} <span aria-hidden="true">→</span>
         </button>
-        @if (hasSubmitted() && loginForm.valid) {
-          <p class="form-note" role="status">Your sign-in details are ready to submit.</p>
+        @if (errorMessage()) {
+          <p class="field-error" role="alert">{{ errorMessage() }}</p>
+        } @else if (auth.error()) {
+          <p class="field-error" role="alert">{{ auth.error() }}</p>
         }
       </form>
 
-      <p class="support-copy">Need access? <a href="/">Contact your system administrator</a></p>
+      <p class="support-copy">Need access? Contact your system administrator.</p>
     </div>
   </section>
 </main>

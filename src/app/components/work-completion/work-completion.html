@@ -1,0 +1,166 @@
+@if (previewImage(); as image) {
+  <app-image-lightbox [src]="image.src" [alt]="image.alt" (closed)="closeImagePreview()" />
+}
+
+@if (savedAttachments().length > 0) {
+  <section class="saved-attachments-card">
+    <h3>ไฟล์แนบที่มีอยู่</h3>
+    <div class="media-gallery">
+      @for (attachment of savedAttachments(); track attachment.id) {
+        <div class="media-item">
+          @if (isImageAttachment(attachment)) {
+            <button
+              type="button"
+              class="media-preview-button"
+              [attr.aria-label]="'ดูรูป ' + attachment.fileName"
+              (click)="openImagePreview(getAttachmentPreviewUrl(attachment), attachment.fileName)"
+            >
+              <img
+                [src]="getAttachmentPreviewUrl(attachment)"
+                alt="{{ attachment.fileName }}"
+                class="media-preview"
+              />
+            </button>
+          } @else if (isVideoAttachment(attachment)) {
+            <video
+              [src]="getAttachmentPreviewUrl(attachment)"
+              class="media-preview"
+              controls
+            ></video>
+          } @else {
+            <div class="media-preview file-preview">
+              <span>📄</span>
+              <small>{{ attachment.fileName }}</small>
+            </div>
+          }
+          @if (!isCompleted()) {
+            <button
+              type="button"
+              class="remove-media-button"
+              [disabled]="isSaving()"
+              (click)="deleteSavedAttachment(attachment.id)"
+              aria-label="ลบไฟล์นี้"
+            >
+              ✕
+            </button>
+          }
+          <div class="media-info">
+            <small>{{ attachment.fileName }}</small>
+          </div>
+        </div>
+      }
+    </div>
+  </section>
+}
+
+<form [formGroup]="workCompletionForm" (ngSubmit)="saveWorkCompletion()">
+  @if (showGps && isServiceRecord(record)) {
+    <section class="gps-card">
+      <h3>พิกัด GPS ของงาน</h3>
+      @if (record.latitude != null && record.longitude != null) {
+        <p>พิกัดที่บันทึก: {{ record.latitude.toFixed(6) }}, {{ record.longitude.toFixed(6) }}</p>
+      } @else {
+        <p>ยังไม่ได้บันทึกพิกัด</p>
+      }
+      @if (!isCompleted()) {
+        @if (equipmentGps; as gps) {
+          <p>พิกัดจากหน้าเครื่องจักร: {{ gps.latitude.toFixed(6) }}, {{ gps.longitude.toFixed(6) }}</p>
+          <button type="button" class="save-button" [disabled]="isSaving()" (click)="saveGps()">
+            บันทึกพิกัด GPS
+          </button>
+        } @else {
+          <p>ไม่มีพิกัดจากหน้าเครื่องจักร กรุณากลับไปเปิด GPS และรอรับพิกัด</p>
+        }
+      }
+    </section>
+  }
+  <fieldset class="work-inputs" [disabled]="isSaving()">
+    <label>
+      รายละเอียดการปฏิบัติงาน
+      <textarea
+        rows="6"
+        formControlName="workDetails"
+        placeholder="บันทึกการปฏิบัติงาน ผลการตรวจสอบ และสิ่งที่ปรับแต่งหรือเปลี่ยน"
+      ></textarea>
+    </label>
+    <label>
+      สถานะเครื่องจักร
+      <select class="form-select" formControlName="machineStatus">
+        <option value="normal">ปกติ</option>
+        <option value="adjustment">มีปรับแต่ง</option>
+        <option value="not-working">ใช้งานไม่ได้</option>
+      </select>
+    </label>
+  </fieldset>
+
+  @if (!isCompleted()) {
+    <label class="media-upload-label">
+      ถ่ายรูปหรือคลิป
+      <input
+        type="file"
+        accept="image/*,video/*"
+        capture="environment"
+        multiple
+        [disabled]="isSaving()"
+        (change)="onMediaSelected($event)"
+        class="media-input"
+      />
+      <span class="media-upload-hint">แตะเพื่อถ่ายรูปหรือเลือกไฟล์ (สามารถเลือกหลายไฟล์)</span>
+    </label>
+  }
+
+  @if (mediaItems().length > 0) {
+    <div class="media-gallery">
+      @for (item of mediaItems(); track item.id) {
+        <div class="media-item">
+          @if (item.type === 'image') {
+            <button
+              type="button"
+              class="media-preview-button"
+              aria-label="ดูรูปภาพตัวอย่าง"
+              (click)="openImagePreview(item.preview, 'ตัวอย่างรูปภาพ')"
+            >
+              <img [src]="item.preview" alt="ตัวอย่างรูปภาพ" class="media-preview" />
+            </button>
+          } @else {
+            <video [src]="item.preview" class="media-preview" controls></video>
+          }
+          @if (!isCompleted()) {
+            <button
+              type="button"
+              class="remove-media-button"
+              [disabled]="isSaving()"
+              (click)="removeMedia(item.id)"
+              aria-label="ลบรูปนี้"
+            >
+              ✕
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  @if (successMessage()) {
+    <div class="message success" role="status">{{ successMessage() }}</div>
+  }
+  @if (errorMessage()) {
+    <div class="message error" role="alert">{{ errorMessage() }}</div>
+  }
+  @if (!isCompleted()) {
+    <button class="save-button" type="submit" [disabled]="isSaving() || pendingMediaReads() > 0">
+      {{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกการปฏิบัติงาน' }}
+    </button>
+    @if (canCloseJob) {
+      <button
+        class="save-button"
+        type="button"
+        [disabled]="isSaving() || pendingMediaReads() > 0"
+        (click)="saveWorkCompletion(true)"
+      >
+        ปิดงาน
+      </button>
+    }
+  }
+  <ng-content />
+</form>

@@ -32,6 +32,9 @@
   @if (errorMessage() && !isFormOpen()) {
     <div class="error-banner" role="alert">{{ errorMessage() }}</div>
   }
+  @if (closer.error() && !isFormOpen()) {
+    <div class="error-banner" role="alert">{{ closer.error() }}</div>
+  }
 
   <section class="calendar" aria-label="ปฏิทินงาน PM">
     <div class="weekdays">
@@ -55,6 +58,8 @@
             @for (record of recordsForDate(day.key); track record.id) {
               <span
                 class="calendar-event"
+                [class.completed]="record.isCompleted"
+                [attr.title]="record.isCompleted ? 'ปิดงานแล้ว' : null"
                 (click)="editRecord(record, $event)"
                 (dblclick)="$event.stopPropagation()"
               >
@@ -84,8 +89,17 @@
           <article role="button" tabindex="0" (click)="editRecord(record)">
             <strong>{{ timeLabel(record) }}</strong>
             <div>
-              <h3>{{ assetLabel(record) }}</h3>
+              <h3>
+                {{ assetLabel(record) }}
+                <span class="status-badge" [class.completed]="record.isCompleted">
+                  {{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+                </span>
+              </h3>
               <p>{{ record.details }}</p>
+              @if (!record.isCompleted && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
+                <button type="button" class="close-job-button" [disabled]="closer.pendingIds().has(record.id) || isSaving()"
+                  (click)="closeRecord(record, $event)">ปิดงาน</button>
+              }
             </div>
           </article>
         }
@@ -117,6 +131,7 @@
         </div>
 
         <form [formGroup]="planForm" (ngSubmit)="savePlan()">
+          <fieldset class="calendar-form-fields" [disabled]="editingRecordClosing()">
           <label>
             เครื่องจักร
             <select formControlName="assetId">
@@ -152,18 +167,16 @@
                 <option value="yearly">ทุกปี</option>
               </select>
             </label>
-            <label>
-              จำนวนครั้ง
-              <input
-                type="number"
-                min="1"
-                max="366"
-                formControlName="repeatCount"
-                [disabled]="
-                  planForm.controls.repeatInterval.value === 'none' || editingRecordId() !== null
-                "
-              />
-            </label>
+            @if (planForm.controls.repeatInterval.value !== 'none' && editingRecordId() === null) {
+              <label>
+                ถึงวันที่
+                <input
+                  type="date"
+                  formControlName="repeatEndDate"
+                  [min]="planForm.controls.date.value"
+                />
+              </label>
+            }
           </div>
           <label>
             รายละเอียดงาน
@@ -173,25 +186,129 @@
               placeholder="ระบุรายการบำรุงรักษาเชิงป้องกัน"
             ></textarea>
           </label>
+          </fieldset>
+
+          @if (editingRecord(); as record) {
+            <section class="work-result-panel" aria-label="ผลการปฏิบัติงาน">
+              <div class="work-result-heading">
+                <h3>ผลการปฏิบัติงาน</h3>
+
+                <span class="status-badge" [class.completed]="record.isCompleted">
+                  {{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+                </span>
+              </div>
+              
+              @if (record.isCompleted) {
+                <p class="lock-notice">งานนี้ปิดแล้ว ไม่สามารถแก้ไขข้อมูลหรือไฟล์แนบได้</p>
+              }
+
+              <div class="work-log">{{ record.workLog || 'ยังไม่มีผลการปฏิบัติงาน' }}</div>
+              
+              @if (savedAttachments().length > 0) {
+                <div class="media-gallery">
+                  @for (attachment of savedAttachments(); track attachment.id) {
+                    @if (isImageAttachment(attachment)) {
+                      <button
+                        type="button"
+                        class="media-preview-button"
+                        [attr.aria-label]="'ดูรูป ' + attachment.fileName"
+                        (click)="openImagePreview(attachment)"
+                      >
+                        <img
+                          class="media-preview"
+                          [src]="getAttachmentUrl(attachment)"
+                          [alt]="attachment.fileName"
+                        />
+                      </button>
+
+                    } @else if (isVideoAttachment(attachment)) {
+                      <video class="media-preview" [src]="getAttachmentUrl(attachment)" controls></video>
+
+                    } @else {
+                      <a
+                        class="media-preview file-preview"
+                        [href]="getAttachmentUrl(attachment)"
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        <span>📄</span>
+                        <small>{{ attachment.fileName }}</small>
+                      </a>
+                    }
+                  }
+                </div>
+              }
+
+            </section>
+          }
+            @if (editingRecordId() !== null) {
+              <small class="field-hint">รายละเอียดตอนสร้างงานแก้ไขไม่ได้</small>
+            }
 
           @if (errorMessage()) {
             <div class="error-banner" role="alert">{{ errorMessage() }}</div>
           }
+          @if (closer.error()) {
+            <div class="error-banner" role="alert">{{ closer.error() }}</div>
+          }
 
           <div class="dialog-actions">
             <button type="button" class="secondary-button" (click)="closeForm()">ยกเลิก</button>
-            <button type="submit" class="primary-button" [disabled]="isSaving()">
-              {{
-                isSaving()
-                  ? 'กำลังบันทึก...'
-                  : editingRecordId() === null
-                    ? 'บันทึกงาน PM'
-                    : 'บันทึกการแก้ไข'
-              }}
-            </button>
+            @if (editingRecord(); as record) {
+              @if (!record.isCompleted && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
+                <button type="button" class="secondary-button" [disabled]="isSaving() || editingRecordClosing()"
+                  (click)="closeRecord(record, $event, true)">ปิดงาน</button>
+              }
+            }
+            @if (!isEditingCompleted()) {
+              <button type="submit" class="primary-button" [disabled]="isSaving() || editingRecordClosing()">
+                {{
+                  isSaving()
+                    ? 'กำลังบันทึก...'
+                    : editingRecordId() === null
+                      ? 'บันทึกงาน PM'
+                      : 'บันทึกการแก้ไข'
+                }}
+              </button>
+            }
           </div>
         </form>
       </section>
+    </div>
+  }
+
+  @if (previewImage(); as image) {
+    <div
+      class="image-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="ดูรูปภาพ"
+      tabindex="-1"
+      (click)="closeImagePreview()"
+      (keydown.escape)="closeImagePreview()"
+    >
+      <div class="lightbox-toolbar" (click)="$event.stopPropagation()">
+        <button type="button" class="lightbox-button" aria-label="ซูมออก" (click)="zoomOut()">
+          −
+        </button>
+        <span class="lightbox-zoom-label">{{ previewZoom() * 100 }}%</span>
+        <button type="button" class="lightbox-button" aria-label="ซูมเข้า" (click)="zoomIn()">
+          +
+        </button>
+        <button type="button" class="lightbox-button" (click)="resetZoom()">รีเซ็ต</button>
+        <button type="button" class="lightbox-button" aria-label="ปิด" (click)="closeImagePreview()">
+          ×
+        </button>
+      </div>
+      <div class="lightbox-stage">
+        <img
+          class="lightbox-image"
+          [src]="getAttachmentUrl(image)"
+          [alt]="image.fileName"
+          [style.transform]="'scale(' + previewZoom() + ')'"
+          (click)="$event.stopPropagation()"
+        />
+      </div>
     </div>
   }
 

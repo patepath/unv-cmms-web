@@ -5,19 +5,49 @@ import {
   OnDestroy,
   OnInit,
 } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import {
+  AbstractControl,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  ValidationErrors,
+} from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Asset, AssetDraft, Brand, Building, Category } from '../../../interface';
+import { Asset, AssetDraft, Brand, Building, Category, ServiceRecord } from '../../../interface';
 import { AssetService } from '../../../services/asset.service';
 import { BuildingService } from '../../../services/building.service';
 import { BrandService } from '../../../services/brand.service';
 import { CategoryService } from '../../../services/category.service';
+import { ServiceRecordService } from '../../../services/service-record.service';
+import { WorkOrder, WorkOrderService } from '../../../services/work-order.service';
 import { Subscription } from 'rxjs';
+
+export type AssetFormTab = 'info' | 'wo' | 'om' | 'pm';
+
+function validateGpsCoordinates(control: AbstractControl): ValidationErrors | null {
+  const latitude = control.get('latitude')?.value;
+  const longitude = control.get('longitude')?.value;
+  if (latitude == null && longitude == null) return null;
+  if (
+    typeof latitude !== 'number' ||
+    typeof longitude !== 'number' ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    return { invalidGps: true };
+  }
+  return null;
+}
 
 @Component({
   selector: 'app-asset-form',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, DatePipe, RouterLink],
   templateUrl: './asset-form.html',
   styleUrl: './asset-form.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,6 +59,10 @@ export class AssetForm implements OnInit, OnDestroy {
   public selectedBuildingId = 0;
   public isSaving = false;
   public errorMessage = '';
+  public activeTab: AssetFormTab = 'info';
+  public workOrders: WorkOrder[] = [];
+  public omHistory: ServiceRecord[] = [];
+  public pmHistory: ServiceRecord[] = [];
   private assetId: number | null = null;
   private selectedCategoryId = 0;
   private categorySubscription?: Subscription;
@@ -40,6 +74,8 @@ export class AssetForm implements OnInit, OnDestroy {
     equipment_code: new FormControl(''),
     building_ids: new FormControl<number[]>([]),
     location: new FormControl(''),
+    latitude: new FormControl<number | null>(null),
+    longitude: new FormControl<number | null>(null),
     floor: new FormControl(''),
     no: new FormControl(''),
     tag: new FormControl(''),
@@ -113,7 +149,7 @@ export class AssetForm implements OnInit, OnDestroy {
     annuciator_brand: new FormControl(0),
 
     // ดับเพลิงชะลอ
-  });
+  }, { validators: validateGpsCoordinates });
 
   constructor(
     private router: Router,
@@ -122,8 +158,25 @@ export class AssetForm implements OnInit, OnDestroy {
     private buildingService: BuildingService,
     private brandService: BrandService,
     private categoryService: CategoryService,
+    private serviceRecordService: ServiceRecordService,
+    private workOrderService: WorkOrderService,
     private changeDetector: ChangeDetectorRef,
   ) {}
+
+  public get isEditing(): boolean {
+    return this.assetId !== null;
+  }
+
+  public get workOrdersForAsset(): WorkOrder[] {
+    if (this.assetId === null) {
+      return [];
+    }
+    return this.workOrders.filter((order) => order.assetId === this.assetId);
+  }
+
+  public selectTab(tab: AssetFormTab): void {
+    this.activeTab = tab;
+  }
 
   ngOnInit(): void {
     const selectedCategoryId = Number(this.route.snapshot.queryParamMap.get('selectedCategoryId'));
@@ -179,6 +232,7 @@ export class AssetForm implements OnInit, OnDestroy {
 
   public save(): void {
     if (this.assetForm.invalid || this.isSaving) {
+      if (this.assetForm.invalid) this.assetForm.markAllAsTouched();
       return;
     }
 
@@ -189,6 +243,8 @@ export class AssetForm implements OnInit, OnDestroy {
       category_id: value.category_id || null,
       equipment_code: value.equipment_code ?? '',
       location: value.location ?? '',
+      latitude: value.latitude,
+      longitude: value.longitude,
       floor: value.floor ?? '',
       asset_no: value.no ?? '',
       asset_tag: value.tag ?? '',
@@ -219,6 +275,8 @@ export class AssetForm implements OnInit, OnDestroy {
       equipment_code: asset.equipment_code,
       building_ids: asset.buildings.map((building) => building.id),
       location: asset.location,
+      latitude: asset.latitude ?? null,
+      longitude: asset.longitude ?? null,
       floor: asset.floor,
       no: asset.asset_no,
       tag: asset.asset_tag,
@@ -228,6 +286,42 @@ export class AssetForm implements OnInit, OnDestroy {
 
     this.assetForm.controls.category_id.setValue(asset.category_id ?? 0, { emitEvent: false });
     this.loadBrands(asset.category_id ?? 0, asset.brand_id ?? 0);
+    this.loadHistory(asset.id);
+  }
+
+  private loadHistory(assetId: number): void {
+    this.serviceRecordService.getByAssetIdAndType(assetId, 'OM').subscribe({
+      next: (records) => {
+        this.omHistory = records;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดประวัติ OM ได้';
+        this.changeDetector.markForCheck();
+      },
+    });
+
+    this.serviceRecordService.getByAssetIdAndType(assetId, 'PM').subscribe({
+      next: (records) => {
+        this.pmHistory = records;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดประวัติ PM ได้';
+        this.changeDetector.markForCheck();
+      },
+    });
+
+    this.workOrderService.get().subscribe({
+      next: (orders) => {
+        this.workOrders = orders;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดประวัติ work order ได้';
+        this.changeDetector.markForCheck();
+      },
+    });
   }
 
   public get selectedBuildings(): Building[] {

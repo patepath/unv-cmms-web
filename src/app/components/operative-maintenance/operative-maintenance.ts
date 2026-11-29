@@ -2,9 +2,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Asset } from '../../interface';
+import { Asset, ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
-import { ServiceRecord, ServiceRecordService } from '../../services/service-record.service';
+import { AuthService } from '../../services/auth.service';
+import { ServiceRecordClosure } from '../../services/service-record-closure.service';
+import { ServiceRecordService } from '../../services/service-record.service';
 
 type CalendarView = 'week' | 'month';
 
@@ -19,6 +21,7 @@ type CalendarDay = {
 @Component({
   selector: 'app-operative-maintenance',
   imports: [ReactiveFormsModule],
+  providers: [ServiceRecordClosure],
   templateUrl: './operative-maintenance.html',
   styleUrl: './operative-maintenance.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,6 +31,9 @@ export class OperativeMaintenance {
   private readonly route = inject(ActivatedRoute);
   private readonly assetService = inject(AssetService);
   private readonly serviceRecordService = inject(ServiceRecordService);
+  protected readonly auth = inject(AuthService);
+  protected readonly closer = inject(ServiceRecordClosure);
+  private formVersion = 0;
 
   protected readonly weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   protected readonly view = signal<CalendarView>('month');
@@ -40,6 +46,7 @@ export class OperativeMaintenance {
   protected readonly isSaving = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly editingRecordId = signal<number | null>(null);
+  protected readonly editingRecordCompleted = signal(false);
 
   protected readonly eventForm = this.formBuilder.nonNullable.group({
     assetId: [0, Validators.min(1)],
@@ -87,6 +94,13 @@ export class OperativeMaintenance {
   protected readonly assetMap = computed(
     () => new Map(this.assets().map((asset) => [asset.id, asset])),
   );
+  protected readonly editingRecord = computed(() =>
+    this.records().find((record) => record.id === this.editingRecordId()),
+  );
+  protected readonly editingRecordClosing = computed(() => {
+    const id = this.editingRecordId();
+    return id !== null && this.closer.pendingIds().has(id);
+  });
 
   constructor() {
     this.loadAssets();
@@ -128,9 +142,13 @@ export class OperativeMaintenance {
 
   protected editRecord(record: ServiceRecord, event?: Event): void {
     event?.stopPropagation();
+    if (this.closer.pendingIds().has(record.id)) return;
+    this.formVersion++;
+    this.closer.error.set('');
     const start = new Date(record.serviceDate);
     const end = record.endDate ? new Date(record.endDate) : new Date(start.getTime() + 3600000);
     this.editingRecordId.set(record.id);
+    this.editingRecordCompleted.set(record.isCompleted);
     this.selectedDate.set(this.dateKey(start));
     this.eventForm.patchValue({
       assetId: record.assetId,
@@ -139,11 +157,18 @@ export class OperativeMaintenance {
       endTime: this.timeInputValue(end),
       details: record.details,
     });
+    this.eventForm.markAsPristine();
+    if (record.isCompleted) this.eventForm.disable();
+    else this.eventForm.enable();
     this.isFormOpen.set(true);
   }
 
   protected openForm(date = this.selectedDate()): void {
+    this.formVersion++;
+    this.closer.error.set('');
     this.editingRecordId.set(null);
+    this.editingRecordCompleted.set(false);
+    this.eventForm.enable();
     this.eventForm.patchValue({
       assetId: 0,
       date,
@@ -151,16 +176,19 @@ export class OperativeMaintenance {
       endTime: '09:00',
       details: '',
     });
+    this.eventForm.markAsPristine();
     this.isFormOpen.set(true);
   }
 
   protected closeForm(): void {
+    this.formVersion++;
     this.isFormOpen.set(false);
     this.editingRecordId.set(null);
+    this.editingRecordCompleted.set(false);
   }
 
   protected saveEvent(): void {
-    if (this.eventForm.invalid || this.isSaving()) {
+    if (this.editingRecordCompleted() || this.eventForm.invalid || this.isSaving() || this.editingRecordClosing()) {
       this.eventForm.markAllAsTouched();
       return;
     }
@@ -202,6 +230,18 @@ export class OperativeMaintenance {
         this.errorMessage.set(error.error?.error ?? 'ไม่สามารถบันทึกงาน OM ได้');
         this.isSaving.set(false);
       },
+    });
+  }
+
+  protected closeRecord(record: ServiceRecord, event?: Event, fromForm = false): void {
+    event?.stopPropagation();
+    if (this.isSaving()) return;
+    const formVersion = this.formVersion;
+    this.closer.close(record, fromForm && this.eventForm.dirty, (updated) => {
+      this.records.update((records) =>
+        records.map((current) => (current.id === updated.id ? updated : current)),
+      );
+      if (fromForm && this.formVersion === formVersion) this.closeForm();
     });
   }
 

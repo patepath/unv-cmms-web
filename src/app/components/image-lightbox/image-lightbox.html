@@ -1,0 +1,33 @@
+<div
+  #dialog
+  class="image-lightbox"
+  role="dialog"
+  aria-modal="true"
+  aria-label="ดูรูปภาพ"
+  tabindex="-1"
+  (click)="closed.emit()"
+  (keydown.escape)="closed.emit()"
+>
+  <div class="lightbox-toolbar" (click)="$event.stopPropagation()">
+    <button type="button" class="lightbox-button" aria-label="ซูมออก" (click)="zoomOut()">
+      −
+    </button>
+    <span class="lightbox-zoom-label">{{ zoom() * 100 }}%</span>
+    <button type="button" class="lightbox-button" aria-label="ซูมเข้า" (click)="zoomIn()">
+      +
+    </button>
+    <button type="button" class="lightbox-button" (click)="resetZoom()">รีเซ็ต</button>
+    <button type="button" class="lightbox-button" aria-label="ปิด" (click)="closed.emit()">
+      ×
+    </button>
+  </div>
+  <div class="lightbox-stage">
+    <img
+      class="lightbox-image"
+      [src]="src"
+      [alt]="alt"
+      [style.transform]="'scale(' + zoom() + ')'"
+      (click)="$event.stopPropagation()"
+    />
+  </div>
+</div>

@@ -70,6 +70,17 @@ form {
   white-space: nowrap;
 }
 
+.gps-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.gps-fields > div {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
 .form-row {
   align-items: start;
 }
@@ -116,4 +127,12 @@ input[readonly] {
   .form-row {
     flex-direction: column;
   }
+}
+
+.worklog-cell {
+  white-space: pre-line;
+}
+
+.history-row {
+  cursor: pointer;
 }

@@ -188,11 +188,18 @@ dd {
 }
 
 .pm-button {
+  grid-column: 1 / -1;
   background: #e5481b;
 }
 
 .om-button {
+  grid-column: 1 / -1;
   background: #287154;
+}
+
+.work-order-button {
+  grid-column: 1 / -1;
+  background: #355a80;
 }
 
 .maintenance-button:focus-visible {

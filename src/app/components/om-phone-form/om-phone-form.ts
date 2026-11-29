@@ -1,30 +1,45 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewChild, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Asset } from '../../interface';
+import { Asset, equipmentGpsFromState, GpsCoordinates, ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
+import { AuthService } from '../../services/auth.service';
 import { ServiceRecordService } from '../../services/service-record.service';
+import { WorkCompletion } from '../work-completion/work-completion';
 
 @Component({
   selector: 'app-om-phone-form',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, WorkCompletion],
   templateUrl: './om-phone-form.html',
   styleUrl: './om-phone-form.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OmPhoneForm {
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
+  protected readonly auth = inject(AuthService);
   private readonly formBuilder = inject(FormBuilder);
   private readonly assetService = inject(AssetService);
   private readonly serviceRecordService = inject(ServiceRecordService);
+  @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
 
   protected readonly asset = signal<Asset | null>(null);
+  protected readonly records = signal<ServiceRecord[]>([]);
+  protected readonly selectedRecord = signal<ServiceRecord | null>(null);
+  protected readonly view = signal<'list' | 'create' | 'record'>('list');
+  protected todayRecords(): ServiceRecord[] {
+    const today = this.localDate(new Date());
+    return this.records().filter(
+      (record) => this.localDate(new Date(record.serviceDate)) === today,
+    );
+  }
   protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
+  protected readonly isWorking = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly successMessage = signal('');
+  protected readonly equipmentGps: GpsCoordinates | null;
 
   protected readonly form = this.formBuilder.nonNullable.group({
     date: [this.localDate(new Date()), Validators.required],
@@ -38,6 +53,10 @@ export class OmPhoneForm {
       this.route.snapshot.queryParamMap.get('equipmentCode')?.trim() ??
       this.route.snapshot.paramMap.get('equipmentCode')?.trim() ??
       '';
+    this.equipmentGps = equipmentGpsFromState(
+      this.router.getCurrentNavigation()?.extras.state ?? history.state,
+      equipmentCode,
+    );
     if (!equipmentCode) {
       this.isLoading.set(false);
       this.errorMessage.set('ไม่พบรหัสเครื่องจักร');
@@ -71,9 +90,11 @@ export class OmPhoneForm {
         details: value.details.trim(),
       })
       .subscribe({
-        next: () => {
+        next: (record) => {
           this.isSaving.set(false);
-          this.successMessage.set('บันทึกงาน OM เรียบร้อยแล้ว');
+          this.records.update((records) => [...records, record]);
+          this.selectedRecord.set(record);
+          this.view.set('record');
           this.form.patchValue({ details: '' });
         },
         error: (error: HttpErrorResponse) => {
@@ -88,6 +109,62 @@ export class OmPhoneForm {
     void this.router.navigate(equipmentCode ? ['/equipment', equipmentCode] : ['/equipment']);
   }
 
+  protected showList(): void {
+    this.errorMessage.set('');
+    this.successMessage.set('');
+    this.selectedRecord.set(null);
+    this.view.set('list');
+  }
+
+  protected login(): void {
+    if (this.workCompletion?.hasUnsavedChanges() &&
+        !confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการเข้าสู่ระบบหรือไม่?')) {
+      return;
+    }
+    void this.router.navigate(['/login'], {
+      queryParams: { returnUrl: this.router.url },
+      state: { equipmentCode: this.asset()?.equipment_code, equipmentGps: this.equipmentGps },
+    });
+  }
+
+  protected createNew(): void {
+    this.errorMessage.set('');
+    this.successMessage.set('');
+    this.view.set('create');
+  }
+
+  protected selectRecord(record: ServiceRecord): void {
+    this.selectedRecord.set(record);
+    this.view.set('record');
+  }
+
+  protected onRecordUpdated(record: ServiceRecord): void {
+    this.records.update((records) =>
+      records.map((current) => (current.id === record.id ? record : current)),
+    );
+    this.selectedRecord.set(record);
+  }
+
+  protected timeLabel(record: ServiceRecord): string {
+    const format = (value: string) =>
+      new Date(value).toLocaleTimeString('th-TH', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    return record.endDate
+      ? `${format(record.serviceDate)} - ${format(record.endDate)}`
+      : format(record.serviceDate);
+  }
+
+  protected dateLabel(record: ServiceRecord): string {
+    return new Date(record.serviceDate).toLocaleDateString('th-TH', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+  }
+
   protected buildingLabel(asset: Asset): string {
     return (
       asset.buildings.map((building) => `${building.code} - ${building.name}`).join(', ') || '-'
@@ -98,7 +175,17 @@ export class OmPhoneForm {
     this.assetService.getByEquipmentCode(equipmentCode).subscribe({
       next: (asset) => {
         this.asset.set(asset);
-        this.isLoading.set(false);
+        this.serviceRecordService.getByAssetIdAndType(asset.id, 'OM').subscribe({
+          next: (records) => {
+            this.records.set(records);
+            this.isLoading.set(false);
+          },
+          error: (error: HttpErrorResponse) => {
+            this.errorMessage.set(error.error?.error ?? 'ไม่สามารถโหลดงาน OM ได้');
+            this.asset.set(null);
+            this.isLoading.set(false);
+          },
+        });
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage.set(

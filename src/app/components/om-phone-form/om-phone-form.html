@@ -1,6 +1,14 @@
 <main class="phone-page">
   <header>
-    <button type="button" class="back-button" aria-label="กลับ" (click)="cancel()">‹</button>
+    <button
+      type="button"
+      class="back-button"
+      aria-label="กลับ"
+      [disabled]="isSaving() || isWorking()"
+      (click)="cancel()"
+    >
+      ‹
+    </button>
     <div>
       <p>Operative maintenance</p>
       <h1>บันทึกงาน OM</h1>
@@ -9,19 +17,23 @@
 
   @if (isLoading()) {
     <section class="status-card" role="status">กำลังโหลดข้อมูลเครื่องจักร...</section>
+
   } @else if (asset(); as equipment) {
     <section class="asset-card">
       <span>{{ equipment.category.name || 'ไม่ระบุหมวดหมู่' }}</span>
       <h2>{{ equipment.equipment_code }}</h2>
+
       <dl>
         <div>
           <dt>อาคาร</dt>
           <dd>{{ buildingLabel(equipment) }}</dd>
         </div>
+
         <div>
           <dt>สถานที่</dt>
           <dd>{{ equipment.location || '-' }}</dd>
         </div>
+
         <div>
           <dt>ยี่ห้อ</dt>
           <dd>{{ equipment.brand.name || '-' }}</dd>
@@ -29,46 +41,117 @@
       </dl>
     </section>
 
-    <form [formGroup]="form" (ngSubmit)="save()">
-      <label>
-        วันที่ทำงาน
-        <input type="date" formControlName="date" />
-      </label>
+    @if (view() === 'list') {
+      <section class="om-job-list">
+        <h2>งาน OM ในวันนี้</h2>
+        @if (todayRecords().length === 0) {
+          <p>ไม่มีงาน OM ในวันนี้</p>
 
-      <div class="time-row">
-        <label>
-          เวลาเริ่มต้น
-          <input type="time" formControlName="startTime" />
-        </label>
-        <label>
-          เวลาสิ้นสุด
-          <input type="time" formControlName="endTime" />
-        </label>
-      </div>
+        } @else {
+          @for (record of todayRecords(); track record.id) {
+            <button type="button" class="om-job" (click)="selectRecord(record)">
+              <strong>{{ timeLabel(record) }}</strong>
+              <span>{{ record.details }}</span>
+              <small>{{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}</small>
+            </button>
+          }
+        }
 
-      <label>
-        รายละเอียดงาน
-        <textarea
-          rows="6"
-          formControlName="details"
-          placeholder="บันทึกอาการ งานที่ดำเนินการ และผลการตรวจสอบ"
-        ></textarea>
-      </label>
+        <button type="button" class="save-button" (click)="createNew()">เพิ่มงาน OM</button>
 
-      @if (successMessage()) {
-        <div class="message success" role="status">{{ successMessage() }}</div>
+        <button class="cancel-button" type="button" (click)="cancel()">
+          กลับไปหน้าข้อมูลเครื่องจักร
+        </button>
+      </section>
+
+    } @else if (view() === 'record' && selectedRecord(); as job) {
+      <section class="om-job-list">
+        <h2>ข้อมูลงาน OM</h2>
+        <dl>
+          <div>
+            <dt>วันที่</dt>
+            <dd>{{ dateLabel(job) }}</dd>
+          </div>
+          <div>
+            <dt>เวลา</dt>
+            <dd>{{ timeLabel(job) }}</dd>
+          </div>
+          <div>
+            <dt>รายละเอียดงาน</dt>
+            <dd>{{ job.details }}</dd>
+          </div>
+          <div>
+            <dt>สถานะงาน</dt>
+            <dd>{{ job.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}</dd>
+          </div>
+        </dl>
+      </section>
+      <app-work-completion
+        [record]="job"
+        [showGps]="true"
+        [equipmentGps]="equipmentGps"
+        [canCloseJob]="auth.currentUser()?.role === 'Administrator' && !!auth.currentUser()?.isActive"
+        (recordUpdated)="onRecordUpdated($event)"
+        (savingChange)="isWorking.set($event)"
+        (authorizationFailed)="auth.refresh()"
+      >
+        <button class="cancel-button" type="button" [disabled]="isWorking()" (click)="showList()">
+          กลับไปรายการงาน OM
+        </button>
+      </app-work-completion>
+      @if (auth.error()) {
+        <p role="alert">{{ auth.error() }}</p>
+        @if (auth.canRetry()) {
+          <button type="button" (click)="auth.refresh()">ลองตรวจสอบผู้ใช้อีกครั้ง</button>
+        }
       }
-      @if (errorMessage()) {
-        <div class="message error" role="alert">{{ errorMessage() }}</div>
+      @if ((!auth.currentUser()?.isActive || auth.currentUser()?.role !== 'Administrator') && !auth.isLoading() && !job.isCompleted) {
+        <button type="button" class="cancel-button" [disabled]="isWorking()" (click)="login()">
+          เข้าสู่ระบบด้วยบัญชี Administrator
+        </button>
       }
+    } @else if (view() === 'create') {
+      <form [formGroup]="form" (ngSubmit)="save()">
+        <label>
+          วันที่ทำงาน
+          <input type="date" formControlName="date" />
+        </label>
 
-      <button class="save-button" type="submit" [disabled]="isSaving()">
-        {{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกงาน OM' }}
-      </button>
-      <button class="cancel-button" type="button" (click)="cancel()">
-        กลับไปหน้าข้อมูลเครื่องจักร
-      </button>
-    </form>
+        <div class="time-row">
+          <label>
+            เวลาเริ่มต้น
+            <input type="time" formControlName="startTime" />
+          </label>
+          <label>
+            เวลาสิ้นสุด
+            <input type="time" formControlName="endTime" />
+          </label>
+        </div>
+
+        <label>
+          รายละเอียดงาน
+          <textarea
+            rows="6"
+            formControlName="details"
+            placeholder="บันทึกอาการ งานที่ดำเนินการ และผลการตรวจสอบ"
+          ></textarea>
+        </label>
+
+        @if (successMessage()) {
+          <div class="message success" role="status">{{ successMessage() }}</div>
+        }
+        @if (errorMessage()) {
+          <div class="message error" role="alert">{{ errorMessage() }}</div>
+        }
+
+        <button class="save-button" type="submit" [disabled]="isSaving()">
+          {{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกงาน OM' }}
+        </button>
+        <button class="cancel-button" type="button" [disabled]="isSaving()" (click)="showList()">
+          กลับไปรายการงาน OM
+        </button>
+      </form>
+    }
   } @else {
     <section class="status-card error" role="alert">{{ errorMessage() }}</section>
   }

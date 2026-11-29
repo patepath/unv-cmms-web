@@ -1,0 +1,174 @@
+<main class="phone-page">
+  <header>
+    <button
+      type="button"
+      class="back-button"
+      aria-label="กลับ"
+      [disabled]="isSaving() || isWorking()"
+      (click)="cancel()"
+    >
+      ‹
+    </button>
+    <div>
+      <p>Work order</p>
+      <h1>บันทึกใบสั่งงาน</h1>
+    </div>
+  </header>
+
+  @if (isLoading()) {
+    <section class="status-card" role="status">กำลังโหลดข้อมูล...</section>
+
+  } @else if (loadFailed() || !asset()) {
+    <section class="status-card error" role="alert">{{ errorMessage() }}</section>
+
+    <button class="cancel-button return-button" type="button" (click)="cancel()">
+      กลับไปหน้าข้อมูลเครื่องจักร
+    </button>
+
+  } @else if (asset(); as equipment) {
+    <section class="asset-card">
+      <span>{{ equipment.category.name || 'ไม่ระบุหมวดหมู่' }}</span>
+      <h2>{{ equipment.equipment_code }}</h2>
+
+      <dl>
+        <div>
+          <dt>อาคาร</dt>
+          <dd>{{ buildingLabel(equipment) }}</dd>
+        </div>
+
+        <div>
+          <dt>สถานที่</dt>
+          <dd>{{ equipment.location || '-' }}</dd>
+        </div>
+
+        <div>
+          <dt>ยี่ห้อ</dt>
+          <dd>{{ equipment.brand.name || '-' }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    @if (view() === 'list') {
+      <section class="om-job-list">
+        <h2>Work Order ทั้งหมดในวันนี้</h2>
+        @if (todayOrders().length === 0) {
+          <p>ไม่มีใบสั่งงานในวันนี้</p>
+
+        } @else {
+          @for (order of todayOrders(); track order.id) {
+            <button type="button" class="om-job" (click)="selectOrder(order)">
+              <strong>{{ order.time }} · {{ order.title }}</strong>
+              <small>{{ statusLabel(order.status) }}</small>
+            </button>
+          }
+        }
+
+        <button type="button" class="save-button" (click)="createNew()">เพิ่มใบสั่งงาน</button>
+
+        <button class="cancel-button" type="button" (click)="cancel()">
+          กลับไปหน้าข้อมูลเครื่องจักร
+        </button>
+
+      </section>
+    } @else if (view() === 'order' && selectedOrder(); as order) {
+      <section class="om-job-list">
+        <h2>ข้อมูล Work Order</h2>
+        <dl>
+          <div>
+            <dt>หัวข้องาน</dt>
+            <dd>{{ order.title }}</dd>
+          </div>
+
+          <div>
+            <dt>รายละเอียดงาน</dt>
+            <dd>{{ order.details || '-' }}</dd>
+          </div>
+
+          <div>
+            <dt>วันที่</dt>
+            <dd>{{ order.scheduledDate.slice(0, 10) }}</dd>
+          </div>
+
+          <div>
+            <dt>เวลา</dt>
+            <dd>{{ order.time }}</dd>
+          </div>
+
+          <div>
+            <dt>ความสำคัญ</dt>
+            <dd>{{ order.priority }}</dd>
+          </div>
+
+          <div>
+            <dt>ผู้รับผิดชอบ</dt>
+            <dd>{{ order.assignee }}</dd>
+          </div>
+
+          <div>
+            <dt>สถานะงาน</dt>
+            <dd>{{ statusLabel(order.status) }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <app-work-completion
+        [record]="order"
+        [canCloseJob]="auth.currentUser()?.role === 'Administrator' && !!auth.currentUser()?.isActive"
+        (workOrderUpdated)="onOrderUpdated($event)"
+        (savingChange)="isWorking.set($event)"
+        (authorizationFailed)="auth.refresh()"
+      >
+        <button class="cancel-button" type="button" [disabled]="isWorking()" (click)="showList()">
+          กลับไปรายการใบสั่งงาน
+        </button>
+      </app-work-completion>
+      @if (auth.error()) {
+        <p role="alert">{{ auth.error() }}</p>
+        @if (auth.canRetry()) {
+          <button type="button" (click)="auth.refresh()">ลองตรวจสอบผู้ใช้อีกครั้ง</button>
+        }
+      }
+      @if (!auth.currentUser() && !auth.isLoading() && order.status !== 'Completed') {
+        <a routerLink="/login" [queryParams]="{ returnUrl: router.url }">เข้าสู่ระบบสำหรับ Administrator</a>
+      }
+
+    } @else if (view() === 'create') {
+      <form [formGroup]="form" (ngSubmit)="save()">
+        <label>หัวข้องาน<input formControlName="title" placeholder="ระบุหัวข้องาน" /></label>
+        <label>
+          รายละเอียดงาน
+          <textarea rows="6" formControlName="details" placeholder="ระบุรายละเอียดงาน"></textarea>
+        </label>
+        <div class="time-row">
+          <label>วันที่<input type="date" formControlName="date" /></label>
+          <label>เวลา<input type="time" formControlName="time" /></label>
+        </div>
+        <label>
+          ความสำคัญ
+          <select class="form-select" formControlName="priority">
+            <option value="Low">Low</option>
+            <option value="Medium">Medium</option>
+            <option value="High">High</option>
+          </select>
+        </label>
+        <label>
+          ผู้รับผิดชอบ
+          <select class="form-select" formControlName="assignee">
+            @for (technician of technicians; track technician) {
+              <option [value]="technician">{{ technician }}</option>
+            }
+          </select>
+        </label>
+        @if (errorMessage()) {
+          <div class="message error" role="alert">{{ errorMessage() }}</div>
+        }
+        <button class="save-button" type="submit" [disabled]="isSaving()">
+          {{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกใบสั่งงาน' }}
+        </button>
+        <button class="cancel-button" type="button" [disabled]="isSaving()" (click)="showList()">
+          กลับไปรายการใบสั่งงาน
+        </button>
+      </form>
+    }
+  }
+</main>

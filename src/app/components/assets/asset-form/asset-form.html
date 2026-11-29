@@ -1,4 +1,21 @@
 <div class="container-fluid overflow-auto">
+  @if (isEditing) {
+    <ul class="nav nav-tabs mt-2">
+      <li class="nav-item">
+        <button type="button" class="nav-link" [class.active]="activeTab === 'info'" (click)="selectTab('info')">ข้อมูลเครื่องจักร</button>
+      </li>
+      <li class="nav-item">
+        <button type="button" class="nav-link" [class.active]="activeTab === 'wo'" (click)="selectTab('wo')">ประวัติ Work Order</button>
+      </li>
+      <li class="nav-item">
+        <button type="button" class="nav-link" [class.active]="activeTab === 'om'" (click)="selectTab('om')">ประวัติ OM</button>
+      </li>
+      <li class="nav-item">
+        <button type="button" class="nav-link" [class.active]="activeTab === 'pm'" (click)="selectTab('pm')">ประวัติ PM</button>
+      </li>
+    </ul>
+  }
+  @if (activeTab === 'info') {
   <form [formGroup]="assetForm" (ngSubmit)="save()">
     <div class="d-flex flex-column">
       <div class="form-group mt-2" style="width: 20rem">
@@ -75,6 +92,11 @@
         </div>
       </div>
 
+      <div class="form-group mt-2" style="width: 10rem">
+        <label for="floor">ชั้น</label>
+        <input type="text" class="form-control" id="floor" formControlName="floor" placeholder="" />
+      </div>
+
       <div class="form-group mt-2">
         <label for="location">สถานที่ติดตั้ง</label>
         <input
@@ -86,10 +108,44 @@
         />
       </div>
 
-      <div class="form-group mt-2" style="width: 10rem">
-        <label for="floor">ชั้น</label>
-        <input type="text" class="form-control" id="floor" formControlName="floor" placeholder="" />
-      </div>
+      <fieldset class="form-group mt-3">
+        <legend class="fs-6">พิกัด GPS (ไม่บังคับ)</legend>
+        <div class="gps-fields">
+          <div>
+            <label for="latitude">ละติจูด</label>
+            <input
+              type="number"
+              class="form-control"
+              id="latitude"
+              formControlName="latitude"
+              min="-90"
+              max="90"
+              step="any"
+              placeholder="เช่น 13.123456"
+            />
+          </div>
+
+          <div>
+            <label for="longitude">ลองจิจูด</label>
+            <input
+              type="number"
+              class="form-control"
+              id="longitude"
+              formControlName="longitude"
+              min="-180"
+              max="180"
+              step="any"
+              placeholder="เช่น 100.123456"
+            />
+          </div>
+        </div>
+
+        @if (assetForm.hasError('invalidGps') && (assetForm.controls.latitude.touched || assetForm.controls.longitude.touched)) {
+          <div id="gps-error" class="text-danger mt-1" role="alert">
+            กรุณาระบุพิกัดทั้งสองค่า โดยละติจูดอยู่ระหว่าง -90 ถึง 90 และลองจิจูดอยู่ระหว่าง -180 ถึง 180
+          </div>
+        }
+      </fieldset>
 
       <div class="form-group mt-2" style="width: 20rem">
         <label for="no">เลขที่พัสดุ</label>
@@ -828,4 +884,127 @@
       }
     </div>
   </form>
+  }
+
+  @if (activeTab === 'wo') {
+    <div class="table-responsive mt-3">
+      <table class="table table-bordered align-middle">
+        <thead>
+          <tr>
+            <th style="width: 18%">วันที่-เวลา</th>
+            <th style="width: 25%">Detail</th>
+            <th>Worklog</th>
+            <th style="width: 15%">สถานะ</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (order of workOrdersForAsset; track order.id) {
+            <tr class="history-row" (click)="detailLink.click()">
+              <td>
+                <a
+                  #detailLink
+                  [routerLink]="['/admin/work-order-history', order.id]"
+                  target="_blank"
+                  rel="opener"
+                  [attr.aria-label]="'เปิดรายละเอียดประวัติ Work Order ' + order.id + ' ในแท็บใหม่'"
+                  (click)="$event.stopPropagation()"
+                >{{ order.scheduledDate | date: 'dd/MM/yyyy' }} {{ order.time }}</a>
+              </td>
+              <td class="worklog-cell">{{ order.details }}</td>
+              <td class="worklog-cell">{{ order.workLog }}</td>
+              <td><span class="badge text-bg-secondary">{{ order.status }}</span></td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="text-center text-muted">ไม่มีประวัติ work order</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (activeTab === 'om') {
+    <div class="table-responsive mt-3">
+      <table class="table table-bordered align-middle">
+        <thead>
+          <tr>
+            <th style="width: 18%">วันที่-เวลา</th>
+            <th style="width: 25%">Detail</th>
+            <th>Worklog</th>
+            <th style="width: 15%">สถานะ</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (record of omHistory; track record.id) {
+            <tr class="history-row" (click)="detailLink.click()">
+              <td>
+                <a
+                  #detailLink
+                  [routerLink]="['/admin/om-history', record.id]"
+                  target="_blank"
+                  rel="opener"
+                  [attr.aria-label]="'เปิดรายละเอียดประวัติ OM ' + record.id + ' ในแท็บใหม่'"
+                  (click)="$event.stopPropagation()"
+                >{{ record.serviceDate | date: 'dd/MM/yyyy HH:mm' }}</a>
+              </td>
+              <td class="worklog-cell">{{ record.details }}</td>
+              <td class="worklog-cell">{{ record.workLog }}</td>
+              <td>
+                <span class="badge" [class.text-bg-success]="record.isCompleted" [class.text-bg-warning]="!record.isCompleted">
+                  {{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+                </span>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="text-center text-muted">ไม่มีประวัติ OM</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (activeTab === 'pm') {
+    <div class="table-responsive mt-3">
+      <table class="table table-bordered align-middle">
+        <thead>
+          <tr>
+            <th style="width: 18%">วันที่-เวลา</th>
+            <th style="width: 25%">Detail</th>
+            <th>Worklog</th>
+            <th style="width: 15%">สถานะ</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (record of pmHistory; track record.id) {
+            <tr class="history-row" (click)="detailLink.click()">
+              <td>
+                <a
+                  #detailLink
+                  [routerLink]="['/admin/pm-history', record.id]"
+                  target="_blank"
+                  rel="opener"
+                  [attr.aria-label]="'เปิดรายละเอียดประวัติ PM ' + record.id + ' ในแท็บใหม่'"
+                  (click)="$event.stopPropagation()"
+                >{{ record.serviceDate | date: 'dd/MM/yyyy HH:mm' }}</a>
+              </td>
+              <td class="worklog-cell">{{ record.details }}</td>
+              <td class="worklog-cell">{{ record.workLog }}</td>
+              <td>
+                <span class="badge" [class.text-bg-success]="record.isCompleted" [class.text-bg-warning]="!record.isCompleted">
+                  {{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+                </span>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="text-center text-muted">ไม่มีประวัติ PM</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
 </div>

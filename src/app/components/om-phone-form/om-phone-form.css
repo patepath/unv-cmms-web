@@ -192,6 +192,41 @@ textarea:focus {
   color: #4d5d55;
 }
 
+.om-job-list {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 16px;
+  border: 1px solid #dce5df;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.om-job-list h2 {
+  font-size: 16px;
+}
+
+.om-job-list p {
+  margin: 0;
+  color: #74817b;
+}
+
+.om-job {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid #d7e0da;
+  border-radius: 10px;
+  background: #fafcfb;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.om-job small {
+  color: #74817b;
+}
+
 @media (max-width: 360px) {
   .time-row {
     grid-template-columns: 1fr;

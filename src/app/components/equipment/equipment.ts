@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Asset } from '../../interface';
+import { Asset, GpsCoordinates } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 
 @Component({
@@ -23,9 +23,10 @@ export class Equipment {
   protected readonly hasRouteCode = signal(false);
   protected readonly isLoading = signal(false);
   protected readonly errorMessage = signal('');
-  protected readonly gpsCoordinates = signal('');
+  protected readonly gpsCoordinates = signal<GpsCoordinates | null>(null);
   protected readonly gpsError = signal('');
   protected readonly isLocating = signal(false);
+  private loadSequence = 0;
 
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
@@ -35,7 +36,10 @@ export class Equipment {
       if (equipmentCode) {
         this.loadAsset(equipmentCode);
       } else {
+        this.loadSequence++;
         this.asset.set(null);
+        this.gpsCoordinates.set(null);
+        this.isLocating.set(false);
         this.errorMessage.set('');
       }
     });
@@ -74,16 +78,22 @@ export class Equipment {
   }
 
   private loadAsset(equipmentCode: string): void {
+    const sequence = ++this.loadSequence;
     this.isLoading.set(true);
     this.errorMessage.set('');
     this.asset.set(null);
+    this.gpsCoordinates.set(null);
+    this.gpsError.set('');
+    this.isLocating.set(false);
     this.assetService.getByEquipmentCode(equipmentCode).subscribe({
       next: (asset) => {
+        if (sequence !== this.loadSequence) return;
         this.asset.set(asset);
         this.isLoading.set(false);
-        this.loadGpsCoordinates();
+        this.loadGpsCoordinates(sequence);
       },
       error: (error: HttpErrorResponse) => {
+        if (sequence !== this.loadSequence) return;
         this.errorMessage.set(
           error.status === 404
             ? `ไม่พบเครื่องจักร ${equipmentCode}`
@@ -94,8 +104,8 @@ export class Equipment {
     });
   }
 
-  private loadGpsCoordinates(): void {
-    this.gpsCoordinates.set('');
+  private loadGpsCoordinates(sequence: number): void {
+    this.gpsCoordinates.set(null);
     this.gpsError.set('');
 
     if (!navigator.geolocation) {
@@ -106,12 +116,15 @@ export class Equipment {
     this.isLocating.set(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        this.gpsCoordinates.set(
-          `${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}`,
-        );
+        if (sequence !== this.loadSequence) return;
+        this.gpsCoordinates.set({
+          latitude: Number(position.coords.latitude.toFixed(6)),
+          longitude: Number(position.coords.longitude.toFixed(6)),
+        });
         this.isLocating.set(false);
       },
       (error) => {
+        if (sequence !== this.loadSequence) return;
         const messages: Record<number, string> = {
           1: 'ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง',
           2: 'ไม่สามารถระบุตำแหน่งได้',

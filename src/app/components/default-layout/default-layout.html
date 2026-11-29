@@ -91,6 +91,12 @@
                 <path d="M3 20h18" />
               </svg>
             }
+            @case ('user') {
+              <svg class="menu-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21a8 8 0 0 1 16 0" />
+              </svg>
+            }
           }
           @if (!isSidebarCollapsed()) {
             <span>{{ item.label }}</span>
@@ -100,20 +106,31 @@
     </nav>
 
     <div class="sidebar-footer">
-      <button
-        class="profile-button"
-        type="button"
-        [attr.title]="isSidebarCollapsed() ? 'Patipat S.' : null"
-      >
-        <span class="avatar" aria-hidden="true">PS</span>
+      @if (auth.currentUser(); as user) {
+      <button class="profile-button" type="button" [disabled]="isLoggingOut()" (click)="logout()"
+        [attr.title]="isSidebarCollapsed() ? 'ออกจากระบบ' : null">
+        <span class="avatar" aria-hidden="true">{{ user.fullName.charAt(0) }}</span>
         @if (!isSidebarCollapsed()) {
           <span class="profile-copy">
-            <strong>Patipat S.</strong>
-            <small>Administrator</small>
+            <strong>{{ user.fullName }}</strong>
+            <small>{{ user.role }} · ออกจากระบบ</small>
           </span>
-          <span class="profile-more" aria-hidden="true">...</span>
         }
       </button>
+      } @else if (auth.isLoading()) {
+        <span role="status">กำลังตรวจสอบผู้ใช้งาน...</span>
+      } @else {
+        <a routerLink="/login">เข้าสู่ระบบ</a>
+      }
+      @if (auth.error()) {
+        <p role="alert">{{ auth.error() }}</p>
+        @if (auth.canRetry()) {
+          <button type="button" (click)="auth.refresh()">ลองอีกครั้ง</button>
+        }
+      }
+      @if (logoutError()) {
+        <p role="alert">{{ logoutError() }}</p>
+      }
     </div>
   </aside>
 

@@ -1,0 +1,149 @@
+<main class="pm-detail">
+  @if (previewImage; as image) {
+    <app-image-lightbox [src]="image.src" [alt]="image.alt" (closed)="previewImage = null" />
+  }
+  <header class="detail-header">
+    <h1>รายละเอียดประวัติ {{ historyType }}</h1>
+    <button type="button" class="btn btn-secondary" (click)="closePage()">ปิด</button>
+  </header>
+  @if (closeMessage) {
+    <p role="status">{{ closeMessage }}</p>
+  }
+
+  @if (isLoading) {
+    <p role="status">กำลังโหลดประวัติ {{ historyType }}...</p>
+  } @else if (recordError) {
+    <p class="alert alert-danger" role="alert">{{ recordError }}</p>
+  } @else if (record; as job) {
+    <section class="detail-card" [attr.aria-label]="'ข้อมูลงาน ' + historyType">
+      <dl>
+        <div>
+          <dt>รหัสเครื่องจักรในระบบ</dt>
+          <dd>
+            @if (isLoadingAsset) {
+              <span role="status">กำลังโหลดรหัสเครื่องจักร...</span>
+            } @else if (assetError) {
+              <span class="text-danger" role="alert">{{ assetError }}</span>
+              <button type="button" class="btn btn-link" (click)="loadEquipmentCode()">
+                ลองโหลดรหัสเครื่องจักรอีกครั้ง
+              </button>
+            } @else {
+              {{ equipmentCode }}
+            }
+          </dd>
+        </div>
+        @if (isWorkOrder(job)) {
+          <div>
+            <dt>วันที่และเวลางาน</dt>
+            <dd>{{ job.scheduledDate | date: 'dd/MM/yyyy' }} {{ job.time }}</dd>
+          </div>
+          <div><dt>หัวข้องาน</dt><dd class="multiline">{{ job.title || '-' }}</dd></div>
+          <div><dt>ความสำคัญ</dt><dd>{{ job.priority }}</dd></div>
+          <div><dt>ผู้รับผิดชอบ</dt><dd>{{ job.assignee }}</dd></div>
+        } @else {
+          <div>
+            <dt>วันที่และเวลางาน</dt>
+            <dd>{{ job.serviceDate | date: 'dd/MM/yyyy HH:mm' }}</dd>
+          </div>
+          @if (job.endDate) {
+            <div>
+              <dt>เวลาสิ้นสุด</dt>
+              <dd>{{ job.endDate | date: 'dd/MM/yyyy HH:mm' }}</dd>
+            </div>
+          }
+        }
+        <div>
+          <dt>{{ historyType === 'PM' ? 'รายการบำรุงรักษา' : 'รายละเอียดงาน' }}</dt>
+          <dd class="multiline">{{ job.details || '-' }}</dd>
+        </div>
+        <div>
+          <dt>รายละเอียดการปฏิบัติงาน</dt>
+          <dd class="multiline">{{ job.workLog || '-' }}</dd>
+        </div>
+        <div>
+          <dt>สถานะงาน</dt>
+          <dd>
+            @if (isWorkOrder(job)) {
+              {{ job.status }}
+            } @else {
+              {{ job.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+            }
+          </dd>
+        </div>
+        @if (!isWorkOrder(job)) {
+          <div>
+            <dt>พิกัด GPS ของงาน</dt>
+            <dd>
+              @if (job.latitude != null && job.longitude != null) {
+                {{ job.latitude.toFixed(6) }}, {{ job.longitude.toFixed(6) }}
+              } @else {
+                -
+              }
+            </dd>
+          </div>
+        }
+        @if (job.completedAt) {
+          <div>
+            <dt>วันที่ปิดงาน</dt>
+            <dd>{{ job.completedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+          </div>
+        }
+        <div>
+          <dt>วันที่สร้าง</dt>
+          <dd>{{ job.createdAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+        </div>
+        <div>
+          <dt>แก้ไขล่าสุด</dt>
+          <dd>{{ job.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="detail-card" aria-label="ไฟล์แนบ">
+      <h2>ไฟล์แนบ</h2>
+      @if (isLoadingAttachments) {
+        <p role="status">กำลังโหลดไฟล์แนบ...</p>
+      } @else if (attachmentError) {
+        <p class="alert alert-danger" role="alert">{{ attachmentError }}</p>
+        <button type="button" class="btn btn-secondary" (click)="loadAttachments()">
+          ลองอีกครั้ง
+        </button>
+      } @else if (attachments.length === 0) {
+        <p>ไม่มีไฟล์แนบ</p>
+      } @else {
+        <div class="attachments">
+          @for (attachment of attachments; track attachment.id) {
+            <article class="attachment text-center">
+              @if (failedPreviews.has(attachment.id)) {
+                <p class="text-danger" role="alert">ไม่สามารถแสดงตัวอย่างไฟล์ได้</p>
+              } @else if (attachment.fileType.startsWith('image/')) {
+                <button
+                  type="button"
+                  class="attachment-preview-button"
+                  [attr.aria-label]="'ดูรูป ' + attachment.fileName"
+                  (click)="previewImage = { src: attachmentUrl(attachment.id), alt: attachment.fileName }"
+                >
+                  <img
+                    [src]="attachmentUrl(attachment.id)"
+                    [alt]="attachment.fileName"
+                    (error)="previewFailed(attachment.id)"
+                  />
+                </button>
+              } @else if (attachment.fileType.startsWith('video/')) {
+                <video
+                  [src]="attachmentUrl(attachment.id)"
+                  controls
+                  preload="metadata"
+                  (error)="previewFailed(attachment.id)"
+                ></video>
+              }
+              <a [href]="attachmentUrl(attachment.id)" target="_blank" rel="noopener noreferrer">
+                {{ attachment.fileName }}
+              </a>
+            </article>
+          }
+        </div>
+      }
+    </section>
+  }
+</main>

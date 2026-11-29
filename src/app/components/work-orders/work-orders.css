@@ -1,5 +1,14 @@
 @import '../operative-maintenance/operative-maintenance.css';
 
+.event-dialog fieldset {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  gap: 15px;
+}
+
 .calendar-event.high {
   border-left-color: #ba3615;
   background: #fff0eb;
@@ -45,4 +54,9 @@
 .priority.high {
   background: #fff0eb;
   color: #ba3615;
+}
+
+.priority.completed {
+  background: #e4f6ec;
+  color: #1d7a46;
 }

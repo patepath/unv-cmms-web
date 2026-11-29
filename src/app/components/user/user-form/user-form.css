@@ -1,0 +1,14 @@
+.user-field {
+  width: min(100%, 40rem);
+}
+
+.password-dialog {
+  width: min(100% - 2rem, 30rem);
+  border: 0;
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+}
+
+.password-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}

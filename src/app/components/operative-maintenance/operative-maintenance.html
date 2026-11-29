@@ -32,6 +32,9 @@
   @if (errorMessage() && !isFormOpen()) {
     <div class="error-banner" role="alert">{{ errorMessage() }}</div>
   }
+  @if (closer.error() && !isFormOpen()) {
+    <div class="error-banner" role="alert">{{ closer.error() }}</div>
+  }
 
   <section class="calendar" aria-label="ปฏิทินงาน OM">
     <div class="weekdays">
@@ -55,6 +58,8 @@
             @for (record of recordsForDate(day.key); track record.id) {
               <span
                 class="calendar-event"
+                [class.completed]="record.isCompleted"
+                [attr.title]="record.isCompleted ? 'ปิดงานแล้ว' : null"
                 (click)="editRecord(record, $event)"
                 (dblclick)="$event.stopPropagation()"
               >
@@ -86,6 +91,10 @@
             <div>
               <h3>{{ assetLabel(record) }}</h3>
               <p>{{ record.details }}</p>
+              @if (!record.isCompleted && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
+                <button type="button" class="close-job-button" [disabled]="closer.pendingIds().has(record.id) || isSaving()"
+                  (click)="closeRecord(record, $event)">ปิดงาน</button>
+              }
             </div>
           </article>
         }
@@ -105,10 +114,10 @@
         <div class="dialog-heading">
           <div>
             <p class="page-kicker">
-              {{ editingRecordId() === null ? 'สร้างงานใหม่' : 'แก้ไขงานเดิม' }}
+              {{ editingRecordId() === null ? 'สร้างงานใหม่' : editingRecordCompleted() ? 'ปิดงานแล้ว' : 'แก้ไขงานเดิม' }}
             </p>
             <h2 id="event-title">
-              {{ editingRecordId() === null ? 'เพิ่มงาน OM' : 'แก้ไขงาน OM' }}
+              {{ editingRecordId() === null ? 'เพิ่มงาน OM' : editingRecordCompleted() ? 'ข้อมูลงาน OM' : 'แก้ไขงาน OM' }}
             </h2>
           </div>
           <button type="button" class="close-button" aria-label="ปิด" (click)="closeForm()">
@@ -117,6 +126,7 @@
         </div>
 
         <form [formGroup]="eventForm" (ngSubmit)="saveEvent()">
+          <fieldset class="calendar-form-fields" [disabled]="editingRecordClosing()">
           <label>
             เครื่องจักร
             <select formControlName="assetId">
@@ -150,14 +160,25 @@
               placeholder="ระบุอาการหรืองานที่ต้องดำเนินการ"
             ></textarea>
           </label>
+          </fieldset>
 
           @if (errorMessage()) {
             <div class="error-banner" role="alert">{{ errorMessage() }}</div>
           }
+          @if (closer.error()) {
+            <div class="error-banner" role="alert">{{ closer.error() }}</div>
+          }
 
           <div class="dialog-actions">
             <button type="button" class="secondary-button" (click)="closeForm()">ยกเลิก</button>
-            <button type="submit" class="primary-button" [disabled]="isSaving()">
+            @if (editingRecord(); as record) {
+              @if (!record.isCompleted && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
+                <button type="button" class="secondary-button" [disabled]="isSaving() || editingRecordClosing()"
+                  (click)="closeRecord(record, $event, true)">ปิดงาน</button>
+              }
+            }
+            @if (!editingRecordCompleted()) {
+            <button type="submit" class="primary-button" [disabled]="isSaving() || editingRecordClosing()">
               {{
                 isSaving()
                   ? 'กำลังบันทึก...'
@@ -166,6 +187,7 @@
                     : 'บันทึกการแก้ไข'
               }}
             </button>
+            }
           </div>
         </form>
       </section>
