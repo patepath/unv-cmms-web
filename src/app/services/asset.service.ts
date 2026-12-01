@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { Asset, AssetDraft } from '../interface';
+import { Asset, AssetDraft, GpsCoordinates } from '../interface';
 
 @Injectable({ providedIn: 'root' })
 export class AssetService {
@@ -44,6 +44,20 @@ export class AssetService {
           ),
         ),
       );
+  }
+
+  updateGps(id: number, coordinates: GpsCoordinates): Observable<Asset> {
+    return this.http.put<Asset>(`${this.assetUrl}${id}`, coordinates).pipe(
+      tap((asset) =>
+        this.assetState.update((assets) =>
+          assets.map((current) =>
+            current.id === id
+              ? { ...current, latitude: asset.latitude, longitude: asset.longitude }
+              : current,
+          ),
+        ),
+      ),
+    );
   }
 
   delete(id: number): void {

@@ -7,3 +7,12 @@
 .return-button {
   width: 100%;
 }
+
+.gps-action button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.gps-action .message {
+  margin: 8px 0 0;
+}

@@ -40,6 +40,9 @@ export class WorkorderPhoneForm {
   protected readonly isWorking = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly errorMessage = signal('');
+  protected readonly isSavingGps = signal(false);
+  protected readonly gpsMessage = signal('');
+  protected readonly gpsError = signal('');
 
   protected readonly form = this.formBuilder.nonNullable.group({
     title: ['', [Validators.required, Validators.maxLength(80)]],
@@ -147,6 +150,53 @@ export class WorkorderPhoneForm {
       orders.map((current) => (current.id === order.id ? order : current)),
     );
     this.selectedOrder.set(order);
+  }
+
+  protected saveCurrentGps(): void {
+    const asset = this.asset();
+    if (!asset || this.isSavingGps()) return;
+
+    this.gpsMessage.set('');
+    this.gpsError.set('');
+    if (!navigator.geolocation) {
+      this.gpsError.set('อุปกรณ์ไม่รองรับ GPS หรือเบราว์เซอร์ไม่อนุญาตให้เข้าถึงตำแหน่ง');
+      return;
+    }
+
+    this.isSavingGps.set(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const coordinates = {
+          latitude: Number(position.coords.latitude.toFixed(6)),
+          longitude: Number(position.coords.longitude.toFixed(6)),
+        };
+        this.assetService.updateGps(asset.id, coordinates).subscribe({
+          next: (updated) => {
+            this.asset.update((current) =>
+              current?.id === asset.id
+                ? { ...current, latitude: updated.latitude, longitude: updated.longitude }
+                : current,
+            );
+            this.isSavingGps.set(false);
+            this.gpsMessage.set('บันทึกพิกัดปัจจุบันแล้ว');
+          },
+          error: (error: HttpErrorResponse) => {
+            this.isSavingGps.set(false);
+            this.gpsError.set(error.error?.error ?? 'ไม่สามารถบันทึกพิกัดได้');
+          },
+        });
+      },
+      (error) => {
+        const messages: Record<number, string> = {
+          1: 'ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง',
+          2: 'ไม่สามารถระบุตำแหน่งได้',
+          3: 'ขอพิกัดใช้เวลานานเกินไป',
+        };
+        this.isSavingGps.set(false);
+        this.gpsError.set(messages[error.code] ?? 'ไม่สามารถรับพิกัด GPS ได้');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+    );
   }
 
   protected showList(): void {
