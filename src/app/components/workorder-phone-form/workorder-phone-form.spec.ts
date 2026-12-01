@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
@@ -42,12 +42,10 @@ describe('WorkorderPhoneForm', () => {
   const currentUser = signal<User | null>(null);
   const refresh = vi.fn();
   const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
-  let updateGps: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
     refresh.mockReset();
-    updateGps = vi.fn();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     service = {
       get: vi
@@ -83,7 +81,6 @@ describe('WorkorderPhoneForm', () => {
           useValue: {
             getByEquipmentCode: () =>
               of({ id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [] }),
-            updateGps,
           },
         },
         { provide: ServiceRecordService, useValue: {} },
@@ -129,59 +126,87 @@ describe('WorkorderPhoneForm', () => {
     return input;
   }
 
-  it('saves fresh coordinates for the asset and allows repeated updates', () => {
-    let latitude = 13.1234564;
+  it.each([
+    [0, false],
+    [29.99, false],
+    [30, false],
+    [30.01, true],
+  ])('warns only when GPS distance is greater than 30 metres (distance %s)', (distance, warn) => {
+    const latitude = (distance / 6371000) * (180 / Math.PI);
     const getCurrentPosition = vi.fn((success: PositionCallback) =>
-      success({ coords: { latitude, longitude: 100.6543214 } } as GeolocationPosition),
+      success({ coords: { latitude, longitude: 0 } } as GeolocationPosition),
     );
-    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
-    const response = new Subject<{ latitude: number; longitude: number }>();
-    updateGps.mockReturnValueOnce(response).mockReturnValueOnce(of({ latitude: 0, longitude: 100.654321 }));
-
-    button('บันทึกพิกัดปัจจุบัน').click();
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true, value: { getCurrentPosition },
+    });
+    fixture.componentInstance['asset'].update((asset) =>
+      asset ? { ...asset, latitude: 0, longitude: 0 } : asset,
+    );
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    button('เพิ่มใบสั่งงาน').click();
     fixture.detectChanges();
-    expect(updateGps).toHaveBeenCalledWith(1, { latitude: 13.123456, longitude: 100.654321 });
-    expect(button('กำลังบันทึกพิกัด...').disabled).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('ยังไม่มีพิกัด');
-    response.next({ latitude: 13.123456, longitude: 100.654321 });
-    response.complete();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('13.123456, 100.654321');
-    expect(fixture.nativeElement.textContent).toContain('บันทึกพิกัดปัจจุบันแล้ว');
-
-    latitude = 0;
-    button('บันทึกพิกัดปัจจุบัน').click();
-    fixture.detectChanges();
-    expect(updateGps).toHaveBeenLastCalledWith(1, { latitude: 0, longitude: 100.654321 });
-    expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    expect(form.textContent).toContain(`${latitude.toFixed(6)}, 0.000000`);
+    expect(form.textContent?.indexOf('พิกัด GPS ปัจจุบัน')).toBeLessThan(
+      form.textContent?.indexOf('หัวข้องาน') ?? -1,
+    );
+    expect(form.textContent?.includes('พิกัดการทำงานไม่อยู่ในระยะของเครื่องจักร')).toBe(warn);
     expect(getCurrentPosition).toHaveBeenCalledWith(
-      expect.any(Function),
-      expect.any(Function),
-      expect.objectContaining({ maximumAge: 0 }),
+      expect.any(Function), expect.any(Function), expect.objectContaining({ maximumAge: 0 }),
     );
-    expect(fixture.nativeElement.textContent).toContain('0.000000, 100.654321');
+    if (warn) {
+      fixture.componentInstance['form'].patchValue({ title: 'งานใหม่' });
+      button('บันทึกใบสั่งงาน').click();
+      expect(service.create).toHaveBeenCalledOnce();
+    }
   });
 
-  it('reports location and save failures without changing the saved coordinates', () => {
+  it('explains when machine coordinates are missing or GPS permission is denied', () => {
     Object.defineProperty(navigator, 'geolocation', {
       configurable: true,
-      value: { getCurrentPosition: (_success: PositionCallback, error: PositionErrorCallback) => error({ code: 1 } as GeolocationPositionError) },
+      value: {
+        getCurrentPosition: (success: PositionCallback) =>
+          success({ coords: { latitude: 13, longitude: 100 } } as GeolocationPosition),
+      },
     });
-    button('บันทึกพิกัดปัจจุบัน').click();
+    button('เพิ่มใบสั่งงาน').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('13.000000, 100.000000');
+    expect(fixture.nativeElement.textContent).toContain('ไม่พบพิกัดเครื่องจักรที่ใช้เปรียบเทียบ');
+    button('กลับไปรายการใบสั่งงาน').click();
+    fixture.detectChanges();
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (_success: PositionCallback, error: PositionErrorCallback) =>
+          error({ code: 1 } as GeolocationPositionError),
+      },
+    });
+    button('เพิ่มใบสั่งงาน').click();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง');
-    expect(updateGps).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).not.toContain('13.000000, 100.000000');
+  });
 
+  it('ignores a previous location request when the create form is reopened', () => {
+    const callbacks: PositionCallback[] = [];
     Object.defineProperty(navigator, 'geolocation', {
       configurable: true,
-      value: { getCurrentPosition: (success: PositionCallback) => success({ coords: { latitude: 13, longitude: 100 } } as GeolocationPosition) },
+      value: { getCurrentPosition: (success: PositionCallback) => callbacks.push(success) },
     });
-    updateGps.mockReturnValueOnce(throwError(() => ({ error: { error: 'บันทึกไม่สำเร็จ' } })));
-    button('บันทึกพิกัดปัจจุบัน').click();
+    button('เพิ่มใบสั่งงาน').click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('บันทึกไม่สำเร็จ');
-    expect(fixture.nativeElement.textContent).toContain('ยังไม่มีพิกัด');
-    expect(button('บันทึกพิกัดปัจจุบัน').disabled).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain('กำลังรับพิกัด');
+    button('กลับไปรายการใบสั่งงาน').click();
+    fixture.detectChanges();
+    button('เพิ่มใบสั่งงาน').click();
+    callbacks[0]({ coords: { latitude: 10, longitude: 100 } } as GeolocationPosition);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('กำลังรับพิกัด');
+    callbacks[1]({ coords: { latitude: 11, longitude: 101 } } as GeolocationPosition);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('11.000000, 101.000000');
+    expect(fixture.nativeElement.textContent).not.toContain('10.000000, 100.000000');
   });
 
   it('defaults to today and lists orders for the chosen date including timestamp responses', () => {

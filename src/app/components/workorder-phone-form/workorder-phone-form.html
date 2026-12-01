@@ -55,26 +55,6 @@
         </div>
 
         <div>
-          <dt>พิกัด</dt>
-          <dd class="gps-action">
-            @if (equipment.latitude != null && equipment.longitude != null) {
-              {{ equipment.latitude.toFixed(6) }}, {{ equipment.longitude.toFixed(6) }}
-            } @else {
-              ยังไม่มีพิกัด
-            }
-            <button type="button" class="save-button" [disabled]="isSavingGps()" (click)="saveCurrentGps()">
-              {{ isSavingGps() ? 'กำลังบันทึกพิกัด...' : 'บันทึกพิกัดปัจจุบัน' }}
-            </button>
-            @if (gpsMessage()) {
-              <p class="message success" role="status">{{ gpsMessage() }}</p>
-            }
-            @if (gpsError()) {
-              <p class="message error" role="alert">{{ gpsError() }}</p>
-            }
-          </dd>
-        </div>
-
-        <div>
           <dt>ยี่ห้อ</dt>
           <dd>{{ equipment.brand.name || '-' }}</dd>
         </div>
@@ -169,6 +149,22 @@
 
     } @else if (view() === 'create') {
       <form [formGroup]="form" (ngSubmit)="save()">
+        <div class="work-gps">
+          <strong>พิกัด GPS ปัจจุบัน</strong>
+          @if (isLocating()) {
+            <p role="status">กำลังรับพิกัด...</p>
+          } @else if (workGps(); as gps) {
+            <p>{{ gps.latitude.toFixed(6) }}, {{ gps.longitude.toFixed(6) }}</p>
+            @let distance = distanceFromAsset();
+            @if (distance === null) {
+              <p class="message error" role="alert">ไม่พบพิกัดเครื่องจักรที่ใช้เปรียบเทียบ</p>
+            } @else if (distance > 30) {
+              <p class="message error" role="alert">พิกัดการทำงานไม่อยู่ในระยะของเครื่องจักร (เกิน 30 เมตร)</p>
+            }
+          } @else if (gpsError()) {
+            <p class="message error" role="alert">{{ gpsError() }}</p>
+          }
+        </div>
         <label>หัวข้องาน<input formControlName="title" placeholder="ระบุหัวข้องาน" /></label>
         <label>
           รายละเอียดงาน

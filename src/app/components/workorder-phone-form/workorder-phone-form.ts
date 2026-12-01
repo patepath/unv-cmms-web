@@ -1,8 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ViewChild, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ViewChild,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Asset } from '../../interface';
+import { Asset, GpsCoordinates } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import {
@@ -27,6 +35,7 @@ export class WorkorderPhoneForm {
   private readonly formBuilder = inject(FormBuilder);
   private readonly assetService = inject(AssetService);
   private readonly workOrderService = inject(WorkOrderService);
+  private readonly destroyRef = inject(DestroyRef);
   @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
 
   protected readonly technicians = WORK_ORDER_TECHNICIANS;
@@ -40,9 +49,37 @@ export class WorkorderPhoneForm {
   protected readonly isWorking = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly errorMessage = signal('');
-  protected readonly isSavingGps = signal(false);
-  protected readonly gpsMessage = signal('');
+  protected readonly workGps = signal<GpsCoordinates | null>(null);
+  protected readonly isLocating = signal(false);
   protected readonly gpsError = signal('');
+  protected readonly distanceFromAsset = computed(() => {
+    const gps = this.workGps();
+    const asset = this.asset();
+    const latitude = asset?.latitude;
+    const longitude = asset?.longitude;
+    if (
+      !gps ||
+      latitude == null ||
+      longitude == null ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 ||
+      Math.abs(longitude) > 180
+    ) {
+      return null;
+    }
+
+    const radians = Math.PI / 180;
+    const latitudeDifference = (gps.latitude - latitude) * radians;
+    const longitudeDifference = (gps.longitude - longitude) * radians;
+    const a =
+      Math.sin(latitudeDifference / 2) ** 2 +
+      Math.cos(latitude * radians) *
+        Math.cos(gps.latitude * radians) *
+        Math.sin(longitudeDifference / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, a)));
+  });
+  private gpsRequestSequence = 0;
 
   protected readonly form = this.formBuilder.nonNullable.group({
     title: ['', [Validators.required, Validators.maxLength(80)]],
@@ -100,6 +137,7 @@ export class WorkorderPhoneForm {
       assignee: 'Unassigned',
     });
     this.view.set('create');
+    this.loadWorkGps();
   }
 
   protected save(): void {
@@ -150,53 +188,6 @@ export class WorkorderPhoneForm {
       orders.map((current) => (current.id === order.id ? order : current)),
     );
     this.selectedOrder.set(order);
-  }
-
-  protected saveCurrentGps(): void {
-    const asset = this.asset();
-    if (!asset || this.isSavingGps()) return;
-
-    this.gpsMessage.set('');
-    this.gpsError.set('');
-    if (!navigator.geolocation) {
-      this.gpsError.set('อุปกรณ์ไม่รองรับ GPS หรือเบราว์เซอร์ไม่อนุญาตให้เข้าถึงตำแหน่ง');
-      return;
-    }
-
-    this.isSavingGps.set(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const coordinates = {
-          latitude: Number(position.coords.latitude.toFixed(6)),
-          longitude: Number(position.coords.longitude.toFixed(6)),
-        };
-        this.assetService.updateGps(asset.id, coordinates).subscribe({
-          next: (updated) => {
-            this.asset.update((current) =>
-              current?.id === asset.id
-                ? { ...current, latitude: updated.latitude, longitude: updated.longitude }
-                : current,
-            );
-            this.isSavingGps.set(false);
-            this.gpsMessage.set('บันทึกพิกัดปัจจุบันแล้ว');
-          },
-          error: (error: HttpErrorResponse) => {
-            this.isSavingGps.set(false);
-            this.gpsError.set(error.error?.error ?? 'ไม่สามารถบันทึกพิกัดได้');
-          },
-        });
-      },
-      (error) => {
-        const messages: Record<number, string> = {
-          1: 'ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง',
-          2: 'ไม่สามารถระบุตำแหน่งได้',
-          3: 'ขอพิกัดใช้เวลานานเกินไป',
-        };
-        this.isSavingGps.set(false);
-        this.gpsError.set(messages[error.code] ?? 'ไม่สามารถรับพิกัด GPS ได้');
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-    );
   }
 
   protected showList(): void {
@@ -251,6 +242,58 @@ export class WorkorderPhoneForm {
         this.isLoading.set(false);
       },
     });
+  }
+
+  private loadWorkGps(): void {
+    const sequence = ++this.gpsRequestSequence;
+    this.workGps.set(null);
+    this.gpsError.set('');
+    if (!navigator.geolocation) {
+      this.gpsError.set('อุปกรณ์ไม่รองรับ GPS หรือเบราว์เซอร์ไม่อนุญาตให้เข้าถึงตำแหน่ง');
+      this.isLocating.set(false);
+      return;
+    }
+
+    this.isLocating.set(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (
+          sequence !== this.gpsRequestSequence ||
+          this.view() !== 'create' ||
+          this.destroyRef.destroyed
+        ) return;
+        if (
+          !Number.isFinite(position.coords.latitude) ||
+          !Number.isFinite(position.coords.longitude) ||
+          Math.abs(position.coords.latitude) > 90 ||
+          Math.abs(position.coords.longitude) > 180
+        ) {
+          this.gpsError.set('พิกัด GPS ที่ได้รับไม่ถูกต้อง');
+          this.isLocating.set(false);
+          return;
+        }
+        this.workGps.set({
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        });
+        this.isLocating.set(false);
+      },
+      (error) => {
+        if (
+          sequence !== this.gpsRequestSequence ||
+          this.view() !== 'create' ||
+          this.destroyRef.destroyed
+        ) return;
+        const messages: Record<number, string> = {
+          1: 'ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง',
+          2: 'ไม่สามารถระบุตำแหน่งได้',
+          3: 'ขอพิกัดใช้เวลานานเกินไป',
+        };
+        this.gpsError.set(messages[error.code] ?? 'ไม่สามารถรับพิกัด GPS ได้');
+        this.isLocating.set(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+    );
   }
 
   private localDate(date: Date): string {

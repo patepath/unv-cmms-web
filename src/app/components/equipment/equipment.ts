@@ -26,6 +26,9 @@ export class Equipment {
   protected readonly gpsCoordinates = signal<GpsCoordinates | null>(null);
   protected readonly gpsError = signal('');
   protected readonly isLocating = signal(false);
+  protected readonly isSavingGps = signal(false);
+  protected readonly gpsMessage = signal('');
+  protected readonly gpsSaveError = signal('');
   private loadSequence = 0;
 
   constructor() {
@@ -40,6 +43,10 @@ export class Equipment {
         this.asset.set(null);
         this.gpsCoordinates.set(null);
         this.isLocating.set(false);
+        this.isSavingGps.set(false);
+        this.gpsMessage.set('');
+        this.gpsSaveError.set('');
+        this.gpsError.set('');
         this.errorMessage.set('');
       }
     });
@@ -77,6 +84,14 @@ export class Equipment {
     return asset.buildings.map((building) => building.name).join(', ') || '-';
   }
 
+  protected saveCurrentGps(): void {
+    if (!this.asset() || this.isLocating() || this.isSavingGps()) return;
+    this.isSavingGps.set(true);
+    this.gpsMessage.set('');
+    this.gpsSaveError.set('');
+    this.loadGpsCoordinates(this.loadSequence, true);
+  }
+
   private loadAsset(equipmentCode: string): void {
     const sequence = ++this.loadSequence;
     this.isLoading.set(true);
@@ -85,6 +100,9 @@ export class Equipment {
     this.gpsCoordinates.set(null);
     this.gpsError.set('');
     this.isLocating.set(false);
+    this.isSavingGps.set(false);
+    this.gpsMessage.set('');
+    this.gpsSaveError.set('');
     this.assetService.getByEquipmentCode(equipmentCode).subscribe({
       next: (asset) => {
         if (sequence !== this.loadSequence) return;
@@ -104,27 +122,48 @@ export class Equipment {
     });
   }
 
-  private loadGpsCoordinates(sequence: number): void {
-    this.gpsCoordinates.set(null);
+  private loadGpsCoordinates(sequence: number, save = false): void {
     this.gpsError.set('');
 
     if (!navigator.geolocation) {
       this.gpsError.set('อุปกรณ์ไม่รองรับ GPS');
+      this.isSavingGps.set(false);
       return;
     }
 
     this.isLocating.set(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        if (sequence !== this.loadSequence) return;
-        this.gpsCoordinates.set({
+        if (sequence !== this.loadSequence || this.destroyRef.destroyed) return;
+        const coordinates = {
           latitude: Number(position.coords.latitude.toFixed(6)),
           longitude: Number(position.coords.longitude.toFixed(6)),
-        });
+        };
+        this.gpsCoordinates.set(coordinates);
         this.isLocating.set(false);
+        const asset = this.asset();
+        if (save && asset) {
+          this.assetService.updateGps(asset.id, coordinates).subscribe({
+            next: (updated) => {
+              if (sequence !== this.loadSequence || this.destroyRef.destroyed) return;
+              this.asset.update((current) =>
+                current?.id === asset.id
+                  ? { ...current, latitude: updated.latitude, longitude: updated.longitude }
+                  : current,
+              );
+              this.isSavingGps.set(false);
+              this.gpsMessage.set('บันทึกพิกัดปัจจุบันแล้ว');
+            },
+            error: (error: HttpErrorResponse) => {
+              if (sequence !== this.loadSequence || this.destroyRef.destroyed) return;
+              this.isSavingGps.set(false);
+              this.gpsSaveError.set(error.error?.error ?? 'ไม่สามารถบันทึกพิกัดได้');
+            },
+          });
+        }
       },
       (error) => {
-        if (sequence !== this.loadSequence) return;
+        if (sequence !== this.loadSequence || this.destroyRef.destroyed) return;
         const messages: Record<number, string> = {
           1: 'ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง',
           2: 'ไม่สามารถระบุตำแหน่งได้',
@@ -132,11 +171,12 @@ export class Equipment {
         };
         this.gpsError.set(messages[error.code] ?? 'ไม่สามารถรับพิกัด GPS ได้');
         this.isLocating.set(false);
+        this.isSavingGps.set(false);
       },
       {
         enableHighAccuracy: true,
         timeout: 10000,
-        maximumAge: 30000,
+        maximumAge: save ? 0 : 30000,
       },
     );
   }

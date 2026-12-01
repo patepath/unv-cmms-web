@@ -167,6 +167,37 @@ dd {
   font-weight: 650;
 }
 
+.gps-save-button {
+  display: block;
+  min-height: 44px;
+  width: 100%;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 10px;
+  padding: 8px;
+  background: #e5481b;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+}
+
+.gps-save-button:disabled {
+  opacity: 0.6;
+}
+
+.gps-success,
+.gps-error {
+  margin: 8px 0 0;
+}
+
+.gps-success {
+  color: #26713e;
+}
+
+.gps-error {
+  color: #9b3219;
+}
+
 .maintenance-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
