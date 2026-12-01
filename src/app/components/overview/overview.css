@@ -7,22 +7,43 @@
   max-width: 1280px;
 }
 
-.page-intro,
+.overview-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.refresh-button {
+  padding: 8px 14px;
+  border: 1px solid #dfe7e1;
+  border-radius: 8px;
+  background: #fbfcfa;
+  color: #17231f;
+  cursor: pointer;
+}
+
+.refresh-button:disabled {
+  cursor: wait;
+}
+
+.overview-message {
+  padding: 20px;
+  border-radius: 10px;
+  background: #fbfcfa;
+}
+
+.overview-message.error {
+  color: #a3371b;
+  background: #fff0eb;
+}
+
 .chart-heading,
-.health-label,
 .legend-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.page-intro {
-  align-items: flex-end;
-  gap: 24px;
-  margin-bottom: 28px;
-}
-
-.page-kicker,
 .section-kicker {
   margin: 0 0 8px;
   color: #fa4616;
@@ -32,24 +53,11 @@
   text-transform: uppercase;
 }
 
-h2,
 h3,
 p {
   margin-top: 0;
 }
 
-h2 {
-  margin-bottom: 8px;
-  font-size: clamp(28px, 4vw, 42px);
-  letter-spacing: -0.03em;
-}
-
-.page-intro p:last-child {
-  margin-bottom: 0;
-  color: #73817b;
-}
-
-.updated-label,
 .chart-total,
 .chart-note {
   color: #9aa69f;
@@ -89,10 +97,6 @@ h2 {
 .metric-change {
   font-size: 10px;
   font-weight: 700;
-}
-
-.metric-change.positive {
-  color: #4a7739;
 }
 
 .metric-change.neutral {
@@ -197,33 +201,101 @@ h3 {
   border-radius: 50%;
 }
 
-.health-bars {
-  display: grid;
-  gap: 22px;
-  margin: 18px 0 28px;
+.category-empty {
+  margin-top: 20px;
 }
 
-.health-label {
-  margin-bottom: 8px;
-  color: #4e5c56;
+.category-axis-title,
+.category-axis-label,
+.trend-axis-title {
+  color: #73817b;
   font-size: 11px;
 }
 
-.health-label strong {
+.category-axis-title,
+.trend-axis-title {
+  margin: 14px 0 0;
+}
+
+.category-axis-label {
+  margin: 10px 0;
+  text-align: center;
+}
+
+.category-graph,
+.trend-graph {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.category-y-axis,
+.trend-y-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #73817b;
+  font-size: 10px;
+  text-align: right;
+}
+
+.category-y-axis {
+  height: 200px;
+  padding-top: 20px;
+}
+
+.category-scroll,
+.trend-plot {
+  flex: 1;
+  min-width: 0;
+}
+
+.category-scroll {
+  overflow-x: auto;
+  padding-top: 20px;
+}
+
+.category-bars {
+  display: flex;
+}
+
+.category-column {
+  min-width: 96px;
+  flex: 1;
+  text-align: center;
+}
+
+.category-plot {
+  position: relative;
+  height: 200px;
+  border-bottom: 1px solid #cbd6cf;
+  background: repeating-linear-gradient(to top, #e7ece8 0 1px, transparent 1px 25%);
+}
+
+.category-bar {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 36px;
+  transform: translateX(-50%);
+  background: #4a7739;
+}
+
+.category-value {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
   color: #17231f;
+  font-size: 11px;
 }
 
-.bar-track {
-  height: 10px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #e7ece8;
-}
-
-.bar-track span {
+.category-label {
   display: block;
-  height: 100%;
-  border-radius: inherit;
+  padding: 8px 6px 0;
+  color: #4e5c56;
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .chart-note {
@@ -242,9 +314,14 @@ h3 {
   font-weight: 500;
 }
 
+.trend-y-axis {
+  box-sizing: border-box;
+  height: 210px;
+  padding: 14px 0;
+}
+
 .line-chart {
   position: relative;
-  padding-bottom: 24px;
 }
 
 .line-chart svg {
@@ -275,7 +352,7 @@ h3 {
 .trend-point {
   fill: white;
   stroke: #fa4616;
-  stroke-width: 3;
+  stroke-width: 1.5;
 }
 
 .axis-labels {
@@ -284,6 +361,41 @@ h3 {
   padding: 0 2px;
   color: #9aa69f;
   font-size: 10px;
+}
+
+.axis-labels.single-day {
+  justify-content: flex-end;
+}
+
+.axis-labels span {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+}
+
+.axis-labels strong {
+  color: #4e5c56;
+}
+
+.trend-details {
+  margin-top: 16px;
+  color: #4e5c56;
+  font-size: 11px;
+}
+
+.trend-details summary {
+  cursor: pointer;
+}
+
+.trend-details table {
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.trend-details th,
+.trend-details td {
+  padding: 4px 16px 4px 0;
+  text-align: left;
 }
 
 @media (max-width: 760px) {
@@ -298,11 +410,6 @@ h3 {
 }
 
 @media (max-width: 520px) {
-  .page-intro {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
   .donut-layout {
     flex-direction: column;
   }

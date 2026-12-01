@@ -1,133 +1,236 @@
 <div class="overview-page">
-  <section class="metric-grid" aria-label="Maintenance summary">
-    <article class="metric-card">
-      <span class="metric-label">Open work orders</span>
-      <strong>18</strong>
-      <span class="metric-change positive">↓ 12% this week</span>
-    </article>
+  <div class="overview-actions">
+    <button type="button" class="refresh-button" [disabled]="loading()" (click)="load()">
+      รีเฟรชข้อมูล
+    </button>
+  </div>
 
-    <article class="metric-card">
-      <span class="metric-label">Asset availability</span>
-      <strong>94.2%</strong>
-      <span class="metric-change positive">↑ 2.4% this month</span>
-    </article>
-
-    <article class="metric-card">
-      <span class="metric-label">Due this week</span>
-      <strong>12</strong>
-      <span class="metric-change neutral">4 high priority</span>
-    </article>
-  </section>
-
-  <section class="chart-grid" aria-label="Maintenance charts">
-    <article class="chart-card work-order-chart">
-      <div class="chart-heading">
-        <div>
-          <p class="section-kicker">ใบสั่งงาน</p>
-          <h3>สถานะงาน</h3>
-        </div>
-        <span class="chart-total">รวม 100</span>
-      </div>
-
-      <div class="donut-layout">
-        <div
-          class="donut-chart"
-          role="img"
-          aria-label="58 percent completed, 24 percent in progress, 18 percent open"
+  @if (loading()) {
+    <p class="overview-message" role="status">กำลังโหลดข้อมูลภาพรวม...</p>
+  } @else if (errorMessage()) {
+    <div class="overview-message error" role="alert">
+      {{ errorMessage() }}
+      <button type="button" class="refresh-button" (click)="load()">ลองอีกครั้ง</button>
+    </div>
+  } @else if (data(); as summary) {
+    <section class="metric-grid" aria-label="สรุปงานบำรุงรักษา">
+      <article class="metric-card">
+        <span class="metric-label">ใบสั่งงานที่ยังไม่ปิด</span>
+        <strong>{{ summary.openOrders }}</strong>
+        <span class="metric-change neutral">รวมทุกสถานะยกเว้นเสร็จแล้ว</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">เครื่องจักรที่ขึ้นทะเบียน</span>
+        <strong>{{ summary.totalAssets }}</strong>
+        <span class="metric-change neutral">สถานะ ACTIVE {{ summary.activeAssets }} รายการ</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">งานสะสมตั้งแต่ต้นปีถึงวันนี้</span>
+        <strong>{{ summary.yearToDate }}</strong>
+        <span class="metric-change neutral"
+          >ตามวันที่กำหนด · Work Order, OM และ PM · รวมทุกสถานะ</span
         >
-          <svg viewBox="0 0 42 42" aria-hidden="true">
-            <circle class="donut-track" cx="21" cy="21" r="15.9155" />
-            @for (slice of workOrderSlices; track slice.label) {
-              <circle
-                class="donut-segment"
-                cx="21"
-                cy="21"
-                r="15.9155"
-                [attr.stroke]="slice.color"
-                [attr.stroke-dasharray]="slice.dashArray"
-                [attr.stroke-dashoffset]="slice.dashOffset"
-              />
-            }
-          </svg>
-          <strong>58<small>%</small></strong>
-        </div>
+        @if (summary.invalidYearDates > 0) {
+          <span class="chart-note" role="alert"
+            >ไม่รวม {{ summary.invalidYearDates }} งานที่วันที่ไม่ถูกต้อง</span
+          >
+        }
+      </article>
+    </section>
 
-        <div class="legend">
-          @for (slice of workOrderSlices; track slice.label) {
-            <div class="legend-row">
-              <span class="legend-dot" [style.background-color]="slice.color"></span>
-              <span>{{ slice.label }}</span>
-              <strong>{{ slice.value }}%</strong>
+    <section class="chart-grid" aria-label="กราฟงานบำรุงรักษา">
+      <article class="chart-card work-order-chart">
+        <div class="chart-heading">
+          <div>
+            <p class="section-kicker">งาน Work Order, OM และ PM</p>
+            <h3>สถานะงาน</h3>
+          </div>
+          <span class="chart-total">รวม {{ summary.yearToDate }}</span>
+        </div>
+        <p class="chart-note">ตามวันที่กำหนดตั้งแต่ต้นปีถึงวันนี้</p>
+        @if (summary.yearToDate === 0) {
+          <p class="chart-note">ไม่มีงานตามกำหนดในช่วงนี้</p>
+        } @else {
+          <div class="donut-layout">
+            <div
+              class="donut-chart"
+              role="img"
+              [attr.aria-label]="
+                'งานปิดแล้ว ' + percent(summary.completedPercentage ?? 0) + ' เปอร์เซ็นต์'
+              "
+            >
+              <svg viewBox="0 0 42 42" aria-hidden="true">
+                <circle class="donut-track" cx="21" cy="21" r="15.9155" />
+                @for (slice of summary.statusSlices; track slice.label) {
+                  <circle
+                    class="donut-segment"
+                    cx="21"
+                    cy="21"
+                    r="15.9155"
+                    [attr.stroke]="slice.color"
+                    [attr.stroke-dasharray]="slice.dashArray"
+                    [attr.stroke-dashoffset]="slice.dashOffset"
+                  />
+                }
+              </svg>
+              <strong>{{ percent(summary.completedPercentage ?? 0) }}<small>%</small></strong>
             </div>
-          }
-        </div>
-      </div>
-    </article>
-
-    <article class="chart-card health-chart">
-      <div class="chart-heading">
-        <div>
-          <p class="section-kicker">พัสดุ/อุปกรณ์</p>
-          <h3>สภาพพัสดุ/อุปกรณ์</h3>
-        </div>
-        <span class="chart-total">รวม 204</span>
-      </div>
-
-      <div class="health-bars">
-        @for (metric of assetHealth; track metric.label) {
-          <div class="health-row">
-            <div class="health-label">
-              <span>{{ metric.label }}</span
-              ><strong>{{ metric.value }}%</strong>
-            </div>
-
-            <div class="bar-track">
-              <span [style.width.%]="metric.value" [style.background-color]="metric.color"></span>
+            <div class="legend">
+              @for (slice of summary.statusSlices; track slice.label) {
+                <div class="legend-row">
+                  <span class="legend-dot" [style.background-color]="slice.color"></span>
+                  <span>{{ slice.label }}</span>
+                  <strong>{{ slice.count }} ({{ percent(slice.percentage) }}%)</strong>
+                </div>
+              }
+              @if (summary.unknownStatuses > 0) {
+                <p class="chart-note" role="alert">
+                  มี {{ summary.unknownStatuses }} งานที่ไม่สามารถจัดสถานะได้ จึงไม่รวมในแต่ละสถานะ
+                </p>
+              }
             </div>
           </div>
         }
-      </div>
-      <p class="chart-note">Availability remains above the 90% operating target.</p>
-    </article>
+      </article>
 
-    <article class="chart-card trend-chart-card">
-      <div class="chart-heading">
-        <div>
-          <p class="section-kicker">Upcoming maintenance</p>
-          <h3>Scheduled service volume</h3>
+      <article class="chart-card category-chart">
+        <div class="chart-heading">
+          <div>
+            <p class="section-kicker">พัสดุ/อุปกรณ์</p>
+            <h3>งานสะสมตามหมวดหมู่เครื่องจักร</h3>
+          </div>
+          <span class="chart-total">รวม {{ summary.categoryTotal }} งาน</span>
         </div>
-        <span class="trend-value">72 <small>planned</small></span>
-      </div>
+        <p class="chart-note">ตามวันที่กำหนดตั้งแต่ต้นปีถึงวันนี้ · ทุกสถานะ</p>
+        @if (summary.categoryJobs.length === 0) {
+          <p class="chart-note category-empty">ยังไม่มีหมวดหมู่เครื่องจักรสำหรับแสดง</p>
+        } @else {
+          <p class="category-axis-title">จำนวนงาน (งาน)</p>
+          <div class="category-graph">
+            <div class="category-y-axis" aria-hidden="true">
+              @for (tick of summary.categoryTicks; track tick) {
+                <span>{{ tick }}</span>
+              }
+            </div>
+            <div
+              class="category-scroll"
+              tabindex="0"
+              aria-label="กราฟงานสะสมตามหมวดหมู่เครื่องจักร"
+            >
+              <div class="category-bars" [style.min-width.px]="summary.categoryJobs.length * 96">
+                @for (category of summary.categoryJobs; track category.id) {
+                  <div class="category-column">
+                    <div class="category-plot">
+                      <div
+                        class="category-bar"
+                        [style.height.%]="(category.count / summary.categoryAxisMax) * 100"
+                      >
+                        <strong class="category-value">{{ category.count }}</strong>
+                      </div>
+                    </div>
+                    <span class="category-label">{{ category.label }}</span>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+          <p class="category-axis-label">หมวดหมู่เครื่องจักร</p>
+        }
+        @if (summary.missingAssetJobs > 0) {
+          <p class="chart-note" role="alert">
+            ไม่รวม {{ summary.missingAssetJobs }} งานที่ไม่ได้ผูกหรือไม่พบเครื่องจักร
+          </p>
+        }
+        @if (summary.missingCategoryJobs > 0) {
+          <p class="chart-note" role="alert">
+            ไม่รวม {{ summary.missingCategoryJobs }} งานที่ไม่พบหมวดหมู่ของเครื่องจักร
+          </p>
+        }
+      </article>
 
-      <div
-        class="line-chart"
-        role="img"
-        aria-label="Scheduled maintenance volume rising from April to October"
-      >
-        <svg viewBox="0 0 700 210" preserveAspectRatio="none" aria-hidden="true">
-          <line class="grid-line" x1="0" y1="35" x2="700" y2="35" />
-          <line class="grid-line" x1="0" y1="95" x2="700" y2="95" />
-          <line class="grid-line" x1="0" y1="155" x2="700" y2="155" />
-          <polyline
-            class="trend-area"
-            points="0,133 116,103 233,119 350,76 466,94 583,45 700,60 700,190 0,190"
-          />
-          <polyline class="trend-line" points="0,133 116,103 233,119 350,76 466,94 583,45 700,60" />
-          @for (point of maintenanceTrend; track point; let index = $index) {
-            <circle
-              class="trend-point"
-              [attr.cx]="index * 116.66"
-              [attr.cy]="190 - (point - 30) * 2.42"
-              r="4"
-            />
-          }
-        </svg>
-        <div class="axis-labels">
-          @for (label of maintenanceLabels; track label) {
-            <span>{{ label }}</span>
-          }
+      <article class="chart-card trend-chart-card">
+        <div class="chart-heading">
+          <div>
+            <p class="section-kicker">งาน Work Order, OM และ PM</p>
+            <h3>งานสะสมรายวันตั้งแต่ต้นปีถึงวันนี้</h3>
+          </div>
+          <span class="trend-value">{{ summary.trendTotal }} <small>งาน</small></span>
         </div>
-      </div>
-    </article>
-  </section>
+        <p class="chart-note">
+          ตามวันที่กำหนด · Work Order, OM และ PM · ทุกสถานะ · เริ่มนับจากวันที่ 1 มกราคม
+        </p>
+        <p class="trend-axis-title">จำนวนงานสะสม (งาน)</p>
+        <div class="trend-graph">
+          <div class="trend-y-axis" aria-hidden="true">
+            @for (tick of summary.trendTicks; track $index) {
+              <span>{{ tick }}</span>
+            }
+          </div>
+          <div class="trend-plot">
+            <div
+              class="line-chart"
+              role="img"
+              [attr.aria-label]="
+                'งานสะสมรายวันตั้งแต่ต้นปีถึงวันนี้ รวม ' + summary.trendTotal + ' งาน'
+              "
+            >
+              <svg viewBox="0 0 700 210" preserveAspectRatio="none" aria-hidden="true">
+                @for (tick of summary.trendTicks; track $index) {
+                  <line
+                    class="grid-line"
+                    x1="5"
+                    [attr.y1]="20 + $index * 42.5"
+                    x2="695"
+                    [attr.y2]="20 + $index * 42.5"
+                  />
+                }
+                <polyline class="trend-area" [attr.points]="summary.areaPoints" />
+                <polyline class="trend-line" [attr.points]="summary.linePoints" />
+                @for (point of summary.daily; track $index) {
+                  <circle class="trend-point" [attr.cx]="point.x" [attr.cy]="point.y" r="1">
+                    <title>{{ point.label }}: {{ point.count }} งาน</title>
+                  </circle>
+                }
+              </svg>
+            </div>
+            <div
+              class="axis-labels"
+              [class.single-day]="summary.daily.length === 1"
+              aria-hidden="true"
+            >
+              @for (point of summary.trendLabels; track $index) {
+                <span
+                  >{{ point.label }}<strong>{{ point.count }}</strong></span
+                >
+              }
+            </div>
+          </div>
+        </div>
+        <details class="trend-details">
+          <summary>ดูจำนวนงานสะสมรายวัน</summary>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">วันที่</th>
+                <th scope="col">จำนวนงานสะสม</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (point of summary.daily; track $index) {
+                <tr>
+                  <td>{{ point.label }}</td>
+                  <td>{{ point.count }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </details>
+        @if (summary.invalidYearDates > 0) {
+          <p class="chart-note" role="alert">
+            มีงาน {{ summary.invalidYearDates }} รายการที่วันที่ไม่ถูกต้อง จึงไม่รวมในกราฟ
+          </p>
+        }
+      </article>
+    </section>
+  }
 </div>

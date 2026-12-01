@@ -46,6 +46,27 @@ ng test
 
 ## Work Order asset association
 
+The Overview page loads current Work Order, OM, PM and asset data. Its
+unclosed-work total excludes completed Work Orders; the year-to-date count
+includes all Work Orders, OM and PM scheduled from January 1 through today
+in the browser's local time zone. It resets automatically each calendar year
+without deleting work, and the page refreshes its data at local midnight.
+The status chart uses that same period and includes all three work types:
+Work Orders in Assigned or In progress are in progress; unclosed OM/PM jobs
+with a work log are in progress; completed jobs are closed and other unclosed
+jobs are open. Work Orders with unrecognized statuses are reported separately
+instead of being assigned to a status.
+The daily line chart counts all Work Order, OM and PM jobs scheduled from
+January 1 through today, starting its cumulative total at zero for that year.
+The chart follows the browser's local dates and offers a daily data table.
+Unusable dates are reported separately. Asset statistics describe the recorded `ACTIVE`
+registry status, not equipment health or availability. The category bar chart
+groups that same year-to-date workload by each job's linked asset category,
+including categories with no jobs and a group for assets without a category.
+Jobs whose asset or category cannot be found are counted separately and
+excluded from the bars. Refresh reloads all sources; if any source fails, the
+page reports the error instead of showing partial totals.
+
 The Work Order API uses `assetId` instead of the former `asset` text field.
 Orders created from the equipment phone page use that equipment's ID. In the
 calendar, selecting an equipment code and location is optional; the selection
