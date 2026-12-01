@@ -16,6 +16,7 @@ describe('OmPhoneForm', () => {
   let fixture: ComponentFixture<OmPhoneForm>;
   const currentUser = signal<User | null>(null);
   const refresh = vi.fn();
+  const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
@@ -91,6 +92,8 @@ describe('OmPhoneForm', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     history.replaceState(null, '');
+    if (originalGeolocation) Object.defineProperty(navigator, 'geolocation', originalGeolocation);
+    else Reflect.deleteProperty(navigator, 'geolocation');
   });
 
   function button(label: string): HTMLButtonElement {
@@ -117,6 +120,67 @@ describe('OmPhoneForm', () => {
     fixture.detectChanges();
     return input;
   }
+
+  it.each([
+    [29.99, false],
+    [30, false],
+    [30.01, true],
+  ])('shows current GPS and warns only beyond 30 metres (%s)', (distance, warn) => {
+    const latitude = (distance / 6371000) * (180 / Math.PI);
+    const getCurrentPosition = vi.fn((success: PositionCallback) =>
+      success({ coords: { latitude, longitude: 0 } } as GeolocationPosition),
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true, value: { getCurrentPosition },
+    });
+    fixture.componentInstance['asset'].update((asset) =>
+      asset ? { ...asset, latitude: 0, longitude: 0 } : asset,
+    );
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    button('เพิ่มงาน OM').click();
+    fixture.detectChanges();
+    const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;
+    expect(form.textContent).toContain(`${latitude.toFixed(6)}, 0.000000`);
+    expect(form.textContent?.indexOf('พิกัด GPS ปัจจุบัน')).toBeLessThan(
+      form.textContent?.indexOf('วันที่ทำงาน') ?? -1,
+    );
+    expect(form.textContent?.includes('พิกัดการทำงานไม่อยู่ในระยะของเครื่องจักร')).toBe(warn);
+    expect(getCurrentPosition).toHaveBeenCalledWith(
+      expect.any(Function), expect.any(Function), expect.objectContaining({ maximumAge: 0 }),
+    );
+    if (warn) {
+      fixture.componentInstance['form'].patchValue({ details: 'งานใหม่' });
+      button('บันทึกงาน OM').click();
+      expect(service.create).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('reports missing equipment coordinates and GPS permission errors', () => {
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (success: PositionCallback) =>
+          success({ coords: { latitude: 13, longitude: 100 } } as GeolocationPosition),
+      },
+    });
+    button('เพิ่มงาน OM').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('13.000000, 100.000000');
+    expect(fixture.nativeElement.textContent).toContain('ไม่พบพิกัดเครื่องจักรที่ใช้เปรียบเทียบ');
+    button('กลับไปรายการงาน OM').click();
+    fixture.detectChanges();
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (_success: PositionCallback, error: PositionErrorCallback) =>
+          error({ code: 1 } as GeolocationPositionError),
+      },
+    });
+    button('เพิ่มงาน OM').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง');
+    expect(fixture.nativeElement.textContent).not.toContain('13.000000, 100.000000');
+  });
 
   it('defaults to today and uses the selected local date for listing and creating jobs', () => {
     expect((fixture.nativeElement.querySelector('#om-selected-date') as HTMLInputElement).value)

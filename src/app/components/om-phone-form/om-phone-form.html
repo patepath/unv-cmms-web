@@ -127,6 +127,7 @@
       }
     } @else if (view() === 'create') {
       <form [formGroup]="form" (ngSubmit)="save()">
+        <app-work-gps [asset]="equipment" />
         <label>
           วันที่ทำงาน
           <input type="date" formControlName="date" />

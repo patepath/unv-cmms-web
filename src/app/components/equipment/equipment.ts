@@ -108,7 +108,11 @@ export class Equipment {
         if (sequence !== this.loadSequence) return;
         this.asset.set(asset);
         this.isLoading.set(false);
-        this.loadGpsCoordinates(sequence);
+        if (asset.latitude != null && asset.longitude != null) {
+          this.gpsCoordinates.set({ latitude: asset.latitude, longitude: asset.longitude });
+        } else {
+          this.loadGpsCoordinates(sequence);
+        }
       },
       error: (error: HttpErrorResponse) => {
         if (sequence !== this.loadSequence) return;
@@ -139,9 +143,11 @@ export class Equipment {
           latitude: Number(position.coords.latitude.toFixed(6)),
           longitude: Number(position.coords.longitude.toFixed(6)),
         };
-        this.gpsCoordinates.set(coordinates);
-        this.isLocating.set(false);
         const asset = this.asset();
+        if (!save || asset?.latitude == null || asset.longitude == null) {
+          this.gpsCoordinates.set(coordinates);
+        }
+        this.isLocating.set(false);
         if (save && asset) {
           this.assetService.updateGps(asset.id, coordinates).subscribe({
             next: (updated) => {
@@ -151,6 +157,9 @@ export class Equipment {
                   ? { ...current, latitude: updated.latitude, longitude: updated.longitude }
                   : current,
               );
+              if (updated.latitude != null && updated.longitude != null) {
+                this.gpsCoordinates.set({ latitude: updated.latitude, longitude: updated.longitude });
+              }
               this.isSavingGps.set(false);
               this.gpsMessage.set('บันทึกพิกัดปัจจุบันแล้ว');
             },

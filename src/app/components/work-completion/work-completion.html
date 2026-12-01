@@ -59,10 +59,12 @@
       <h3>พิกัด GPS ของงาน</h3>
       @if (record.latitude != null && record.longitude != null) {
         <p>พิกัดที่บันทึก: {{ record.latitude.toFixed(6) }}, {{ record.longitude.toFixed(6) }}</p>
-      } @else {
+      } @else if (!gpsAsset) {
         <p>ยังไม่ได้บันทึกพิกัด</p>
       }
-      @if (!isCompleted()) {
+      @if (gpsAsset; as asset) {
+        <app-work-gps [asset]="asset" />
+      } @else if (!isCompleted()) {
         @if (equipmentGps; as gps) {
           <p>พิกัดจากหน้าเครื่องจักร: {{ gps.latitude.toFixed(6) }}, {{ gps.longitude.toFixed(6) }}</p>
           <button type="button" class="save-button" [disabled]="isSaving()" (click)="saveGps()">

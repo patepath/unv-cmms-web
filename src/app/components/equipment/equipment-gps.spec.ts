@@ -24,11 +24,15 @@ describe('equipment GPS navigation', () => {
   };
   const update = vi.fn((_id, draft) => of({ ...record, ...draft }));
   const updateGps = vi.fn();
+  const getByEquipmentCode = vi.fn();
   const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
 
   beforeEach(() => {
     update.mockClear();
     updateGps.mockReset();
+    getByEquipmentCode.mockReset().mockReturnValue(
+      of({ id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [] }),
+    );
     Object.defineProperty(navigator, 'geolocation', {
       configurable: true,
       value: {
@@ -48,14 +52,7 @@ describe('equipment GPS navigation', () => {
         {
           provide: AssetService,
           useValue: {
-            getByEquipmentCode: () =>
-              of({
-                id: 1,
-                equipment_code: 'A1',
-                category: {},
-                brand: {},
-                buildings: [],
-              }),
+            getByEquipmentCode,
             updateGps,
           },
         },
@@ -76,6 +73,65 @@ describe('equipment GPS navigation', () => {
   afterEach(() => {
     if (originalGeolocation) Object.defineProperty(navigator, 'geolocation', originalGeolocation);
     else Reflect.deleteProperty(navigator, 'geolocation');
+  });
+
+  it('displays stored coordinates including zero without requesting mobile GPS', async () => {
+    getByEquipmentCode.mockReturnValue(of({
+      id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [],
+      latitude: 0, longitude: 100.123456,
+    }));
+    const getCurrentPosition = vi.fn();
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/equipment/A1', Equipment);
+    expect(harness.routeNativeElement?.querySelector('.gps-value')?.textContent)
+      .toContain('0.000000, 100.123456');
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    expect(updateGps).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null, null],
+    [13, null],
+    [null, 100],
+  ])('uses mobile GPS if the stored coordinate pair is incomplete (%s, %s)', async (latitude, longitude) => {
+    getByEquipmentCode.mockReturnValue(of({
+      id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [], latitude, longitude,
+    }));
+    const getCurrentPosition = vi.fn((success: PositionCallback) =>
+      success({ coords: { latitude: 13.1234564, longitude: 100.6543214 } } as GeolocationPosition),
+    );
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/equipment/A1', Equipment);
+    expect(getCurrentPosition).toHaveBeenCalledOnce();
+    expect(harness.routeNativeElement?.querySelector('.gps-value')?.textContent)
+      .toContain('13.123456, 100.654321');
+  });
+
+  it('keeps stored coordinates on save failure and replaces them only after a successful save', async () => {
+    getByEquipmentCode.mockReturnValue(of({
+      id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [],
+      latitude: 13, longitude: 100,
+    }));
+    const response = new Subject<{ latitude: number; longitude: number }>();
+    updateGps.mockReturnValueOnce(throwError(() => ({ error: { error: 'บันทึกไม่สำเร็จ' } })))
+      .mockReturnValueOnce(response);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/equipment/A1', Equipment);
+    const button = harness.routeNativeElement?.querySelector('.gps-save-button') as HTMLButtonElement;
+    button.click();
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('13.000000, 100.000000');
+    expect(harness.routeNativeElement?.textContent).toContain('บันทึกไม่สำเร็จ');
+    expect(updateGps).toHaveBeenCalledWith(1, { latitude: 13.123456, longitude: 100.654321 });
+    button.click();
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('13.000000, 100.000000');
+    response.next({ latitude: 13.123456, longitude: 100.654321 });
+    response.complete();
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('13.123456, 100.654321');
   });
 
   it('saves fresh coordinates to the asset and allows repeated updates', async () => {
@@ -157,23 +213,18 @@ describe('equipment GPS navigation', () => {
     expect(harness.routeNativeElement?.textContent).not.toContain('บันทึกพิกัดปัจจุบันแล้ว');
   });
 
-  it.each([
-    ['pm-button', 'PM'],
-    ['om-button', 'OM'],
-  ])(
-    'passes the displayed equipment coordinates to %s without saving automatically',
-    async (link, type) => {
+  it(
+    'passes the displayed equipment coordinates to OM without saving automatically',
+    async () => {
       const harness = await RouterTestingHarness.create();
       await harness.navigateByUrl('/equipment/A1', Equipment);
       expect(harness.routeNativeElement?.textContent).toContain('13.123456, 100.654321');
-      (harness.routeNativeElement?.querySelector(`.${link}`) as HTMLAnchorElement).click();
+      (harness.routeNativeElement?.querySelector('.om-button') as HTMLAnchorElement).click();
       await harness.fixture.whenStable();
       harness.detectChanges();
 
-      if (type === 'OM') {
-        (harness.routeNativeElement?.querySelector('.om-job') as HTMLButtonElement).click();
-        harness.detectChanges();
-      }
+      (harness.routeNativeElement?.querySelector('.om-job') as HTMLButtonElement).click();
+      harness.detectChanges();
       expect(harness.routeNativeElement?.textContent).toContain(
         'พิกัดจากหน้าเครื่องจักร: 13.123456, 100.654321',
       );
@@ -185,11 +236,53 @@ describe('equipment GPS navigation', () => {
       expect(update).toHaveBeenCalledWith(
         5,
         expect.objectContaining({
-          recordType: type,
+          recordType: 'OM',
           latitude: 13.123456,
           longitude: 100.654321,
         }),
       );
     },
   );
+
+  it('passes the displayed stored coordinates to OM', async () => {
+    getByEquipmentCode.mockReturnValue(of({
+      id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [],
+      latitude: 0, longitude: 100.123456,
+    }));
+    const getCurrentPosition = vi.fn();
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/equipment/A1', Equipment);
+    (harness.routeNativeElement?.querySelector('.om-button') as HTMLAnchorElement).click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    (harness.routeNativeElement?.querySelector('.om-job') as HTMLButtonElement).click();
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent)
+      .toContain('พิกัดจากหน้าเครื่องจักร: 0.000000, 100.123456');
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('loads current GPS in PM instead of using the equipment page coordinates', async () => {
+    getByEquipmentCode.mockReturnValue(of({
+      id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [],
+      latitude: 0, longitude: 100.123456,
+    }));
+    const getCurrentPosition = vi.fn((success: PositionCallback) =>
+      success({ coords: { latitude: 13, longitude: 100 } } as GeolocationPosition),
+    );
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/equipment/A1', Equipment);
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    (harness.routeNativeElement?.querySelector('.pm-button') as HTMLAnchorElement).click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(getCurrentPosition).toHaveBeenCalledOnce();
+    expect(harness.routeNativeElement?.textContent).toContain('13.000000, 100.000000');
+    expect(harness.routeNativeElement?.textContent).toContain('พิกัดการทำงานไม่อยู่ในระยะของเครื่องจักร');
+    expect(harness.routeNativeElement?.textContent).not.toContain('บันทึกพิกัด GPS');
+    expect(update).not.toHaveBeenCalled();
+  });
 });

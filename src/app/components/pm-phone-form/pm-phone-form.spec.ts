@@ -16,6 +16,7 @@ describe('PmPhoneForm', () => {
   let fixture: ComponentFixture<PmPhoneForm>;
   const currentUser = signal<User | null>(null);
   const refresh = vi.fn();
+  const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
   const job = {
     id: 5,
     assetId: 1,
@@ -77,6 +78,8 @@ describe('PmPhoneForm', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     history.replaceState(null, '');
+    if (originalGeolocation) Object.defineProperty(navigator, 'geolocation', originalGeolocation);
+    else Reflect.deleteProperty(navigator, 'geolocation');
   });
 
   function button(label: string): HTMLButtonElement {
@@ -473,36 +476,62 @@ describe('PmPhoneForm', () => {
     expect(button('ปิดงาน').disabled).toBe(false);
   });
 
-  it('saves the equipment GPS only when requested and keeps unsaved work details', () => {
-    history.replaceState({ equipmentCode: 'A1', equipmentGps: { latitude: 0, longitude: 100.123456 } }, '');
-    fixture = TestBed.createComponent(PmPhoneForm);
-    fixture.detectChanges();
-    completion()['workCompletionForm'].patchValue({ workDetails: 'ยังไม่ได้บันทึก' });
-
-    expect(service.update).not.toHaveBeenCalled();
-    button('บันทึกพิกัด GPS').click();
-    fixture.detectChanges();
-
-    expect(service.update).toHaveBeenCalledWith(5, {
-      assetId: 1, recordType: 'PM', serviceDate: job.serviceDate,
-      latitude: 0, longitude: 100.123456,
+  it.each([
+    [29.99, false],
+    [30, false],
+    [30.01, true],
+  ])('shows current GPS and warns only beyond 30 metres (%s)', (distance, warn) => {
+    const latitude = (distance / 6371000) * (180 / Math.PI);
+    const getCurrentPosition = vi.fn((success: PositionCallback) =>
+      success({ coords: { latitude, longitude: 0 } } as GeolocationPosition),
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true, value: { getCurrentPosition },
     });
-    expect(completion()['workCompletionForm'].value.workDetails).toBe('ยังไม่ได้บันทึก');
-    expect(fixture.nativeElement.textContent).toContain('พิกัดที่บันทึก: 0.000000, 100.123456');
+    history.replaceState({ equipmentCode: 'A1', equipmentGps: { latitude: 13, longitude: 100 } }, '');
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.componentInstance['asset'].update((asset) =>
+      asset ? { ...asset, latitude: 0, longitude: 0 } : asset,
+    );
+    fixture.detectChanges();
+    const gpsCard = fixture.nativeElement.querySelector('.gps-card') as HTMLElement;
+    expect(gpsCard.textContent).toContain(`${latitude.toFixed(6)}, 0.000000`);
+    expect(gpsCard.textContent?.includes('พิกัดการทำงานไม่อยู่ในระยะของเครื่องจักร')).toBe(warn);
+    expect(gpsCard.textContent).not.toContain('พิกัดจากหน้าเครื่องจักร');
+    expect(gpsCard.textContent).not.toContain('บันทึกพิกัด GPS');
+    expect(getCurrentPosition).toHaveBeenCalledWith(
+      expect.any(Function), expect.any(Function), expect.objectContaining({ maximumAge: 0 }),
+    );
+    expect(service.update).not.toHaveBeenCalled();
+    if (warn) {
+      completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+      button('บันทึกการปฏิบัติงาน').click();
+      expect(service.update).toHaveBeenCalledOnce();
+    }
   });
 
-  it('shows GPS save errors and prevents saving without equipment coordinates', () => {
-    history.replaceState({ equipmentCode: 'A1', equipmentGps: { latitude: 13, longitude: 100 } }, '');
-    service.update.mockReturnValue(throwError(() => ({ error: { error: 'บันทึกพิกัดไม่สำเร็จ' } })));
+  it('reports missing machine coordinates and denied GPS permission without offering GPS saving', () => {
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (success: PositionCallback) =>
+          success({ coords: { latitude: 13, longitude: 100 } } as GeolocationPosition),
+      },
+    });
     fixture = TestBed.createComponent(PmPhoneForm);
     fixture.detectChanges();
-    button('บันทึกพิกัด GPS').click();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('บันทึกพิกัดไม่สำเร็จ');
-    history.replaceState({ equipmentCode: 'OTHER', equipmentGps: { latitude: 13, longitude: 100 } }, '');
+    expect(fixture.nativeElement.textContent).toContain('ไม่พบพิกัดเครื่องจักรที่ใช้เปรียบเทียบ');
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (_success: PositionCallback, error: PositionErrorCallback) =>
+          error({ code: 1 } as GeolocationPositionError),
+      },
+    });
     fixture = TestBed.createComponent(PmPhoneForm);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('ไม่มีพิกัดจากหน้าเครื่องจักร');
+    expect(fixture.nativeElement.textContent).toContain('ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง');
     expect(fixture.nativeElement.textContent).not.toContain('บันทึกพิกัด GPS');
+    expect(service.update).not.toHaveBeenCalled();
   });
 });

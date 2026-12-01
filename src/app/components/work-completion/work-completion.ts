@@ -14,16 +14,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { Observable, Subscription } from 'rxjs';
-import { GpsCoordinates, ServiceRecord } from '../../interface';
+import { Asset, GpsCoordinates, ServiceRecord } from '../../interface';
 import { Attachment, ServiceRecordService } from '../../services/service-record.service';
 import { WorkOrder, WorkOrderService } from '../../services/work-order.service';
 import { ImageLightbox } from '../image-lightbox/image-lightbox';
+import { WorkGps } from '../work-gps/work-gps';
 
 type CompletionAttachment = Omit<Attachment, 'serviceRecordId'>;
 
 @Component({
   selector: 'app-work-completion',
-  imports: [ReactiveFormsModule, ImageLightbox],
+  imports: [ReactiveFormsModule, ImageLightbox, WorkGps],
   templateUrl: './work-completion.html',
   styleUrl: './work-completion.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -32,6 +33,7 @@ export class WorkCompletion implements OnChanges {
   @Input({ required: true }) record!: ServiceRecord | WorkOrder;
   @Input() showGps = false;
   @Input() equipmentGps: GpsCoordinates | null = null;
+  @Input() gpsAsset: Asset | null = null;
   @Input() canCloseJob = false;
   @Output() readonly recordUpdated = new EventEmitter<ServiceRecord>();
   @Output() readonly workOrderUpdated = new EventEmitter<WorkOrder>();

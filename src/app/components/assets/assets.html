@@ -2,9 +2,9 @@
   <div class="d-flex flex-row">
     <div class="form-group">
       <select class="form-select" [value]="selectedCategoryId" (change)="search($event)">
-        <option value="0">ทุกหมวดหมู่</option>
+        <option value="0" [selected]="selectedCategoryId === 0">ทุกหมวดหมู่</option>
         @for (category of categories; track category.id) {
-          <option [value]="category.id">{{ category.name }}</option>
+          <option [value]="category.id" [selected]="category.id === selectedCategoryId">{{ categoryLabel(category) }}</option>
         }
       </select>
     </div>
@@ -35,15 +35,7 @@
         </tr>
       </thead>
 
-      <tbody>
-        @for (row of dataTable.dataRows; track $index) {
-          <tr>
-            @for (cell of row; track $index) {
-              <td>{{ cell }}</td>
-            }
-          </tr>
-        }
-      </tbody>
+      <tbody></tbody>
     </table>
   </div>
 </div>

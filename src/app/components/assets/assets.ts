@@ -16,6 +16,15 @@ import { CategoryService } from '../../services/category.service';
 
 declare let $: any;
 
+interface AssetTable {
+  clear(): AssetTable;
+  rows: { add(rows: string[][]): AssetTable };
+  draw(): AssetTable;
+  destroy(): void;
+  on(event: string, selector: string, callback: (event: Event) => void): void;
+  row(element: EventTarget | null): { index(): number | undefined };
+}
+
 @Component({
   selector: 'app-assets',
   imports: [RouterLink, ReactiveFormsModule],
@@ -32,7 +41,12 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
   private assets: Asset[] = [];
   private displayedAssets: Asset[] = [];
   private tableInitialized = false;
+  private table?: AssetTable;
   private assetRequest?: Subscription;
+  private categoryAssetsRequest?: Subscription;
+  private assetLoadSequence = 0;
+  private prefixLoadSequence = 0;
+  private categoryPrefixes = new Map<number, string[]>();
 
   constructor(
     private assetService: AssetService,
@@ -82,15 +96,38 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
         this.changeDetector.markForCheck();
       },
     });
-    this.loadAssets();
+    this.loadCategoryPrefixes();
+    if (this.selectedCategoryId !== 0) this.loadAssets();
   }
 
   public ngOnDestroy(): void {
     this.assetRequest?.unsubscribe();
+    this.categoryAssetsRequest?.unsubscribe();
+    this.table?.destroy();
+  }
+
+  private loadCategoryPrefixes(): void {
+    const assetSequence = this.assetLoadSequence;
+    const prefixSequence = ++this.prefixLoadSequence;
+    const showInitialAssets = this.selectedCategoryId === 0;
+    this.categoryAssetsRequest = this.assetService.retrieveAssets().subscribe({
+      next: (assets) => {
+        if (prefixSequence === this.prefixLoadSequence) this.updateCategoryPrefixes(assets);
+        if (showInitialAssets && assetSequence === this.assetLoadSequence) this.setAssetRows(assets);
+        this.changeDetector.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        if (prefixSequence !== this.prefixLoadSequence) return;
+        this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดข้อมูล asset ได้';
+        this.changeDetector.markForCheck();
+      },
+    });
   }
 
   private loadAssets(): void {
     this.assetRequest?.unsubscribe();
+    this.assetLoadSequence++;
+    const prefixSequence = this.selectedCategoryId === 0 ? ++this.prefixLoadSequence : null;
     const request =
       this.selectedCategoryId === 0
         ? this.assetService.retrieveAssets()
@@ -98,6 +135,9 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
 
     this.assetRequest = request.subscribe({
       next: (assets) => {
+        if (prefixSequence !== null && prefixSequence === this.prefixLoadSequence) {
+          this.updateCategoryPrefixes(assets);
+        }
         this.setAssetRows(assets);
         this.changeDetector.markForCheck();
       },
@@ -108,6 +148,28 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  public categoryLabel(category: Category): string {
+    const prefixes = this.categoryPrefixes.get(category.id);
+    return prefixes?.length ? `${category.name} (${prefixes.join(', ')})` : category.name;
+  }
+
+  private updateCategoryPrefixes(assets: Asset[]): void {
+    const prefixes = new Map<number, Set<string>>();
+    for (const asset of assets) {
+      const code = asset.equipment_code?.trim();
+      const separator = code?.indexOf('-') ?? -1;
+      if (asset.category_id == null || !code || separator <= 0) continue;
+      const prefix = code.slice(0, separator).trim();
+      if (!prefix) continue;
+      const categoryCodes = prefixes.get(asset.category_id) ?? new Set<string>();
+      categoryCodes.add(prefix);
+      prefixes.set(asset.category_id, categoryCodes);
+    }
+    this.categoryPrefixes = new Map(
+      Array.from(prefixes, ([categoryId, codes]) => [categoryId, Array.from(codes).sort()]),
+    );
+  }
+
   public ngAfterViewInit(): void {
     this.initTable();
     this.tableInitialized = true;
@@ -115,7 +177,7 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
   }
 
   initTable() {
-    const table = $('#setting-user-table').DataTable({
+    const table: AssetTable = $('#setting-user-table').DataTable({
       dom: 'Bfrtip',
       buttons: ['copy', 'csv', 'excel', 'print'],
       columnDefs: [
@@ -132,6 +194,7 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
       pageLength: 10,
       pagingType: 'full_numbers',
     });
+    this.table = table;
 
     table.on('mouseover', 'tr', function (this: any) {
       $(this).css('cursor', 'pointer');
@@ -144,9 +207,9 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
 
     table.on('click', 'tbody tr', (event: Event) => {
       const rowIndex = table.row(event.currentTarget).index();
-      const asset = this.displayedAssets[rowIndex];
+      const asset = rowIndex === undefined ? undefined : this.displayedAssets[rowIndex];
       if (asset) {
-        this.router.navigate(['/admin/asset-form'], {
+        void this.router.navigate(['/admin/asset-form'], {
           queryParams: {
             id: asset.id,
             selectedCategoryId: this.selectedCategoryId || null,
@@ -189,7 +252,6 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
         asset.brand?.name ?? '-',
       ];
     });
-    this.dataTable.dataRows = this.data;
     this.refreshTable();
   }
 
@@ -203,6 +265,6 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
-    $('#setting-user-table').DataTable().clear().rows.add(this.data).draw();
+    this.table?.clear().rows.add(this.data).draw();
   }
 }

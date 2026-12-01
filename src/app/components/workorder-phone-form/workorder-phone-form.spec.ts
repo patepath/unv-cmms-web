@@ -200,6 +200,7 @@ describe('WorkorderPhoneForm', () => {
     button('กลับไปรายการใบสั่งงาน').click();
     fixture.detectChanges();
     button('เพิ่มใบสั่งงาน').click();
+    fixture.detectChanges();
     callbacks[0]({ coords: { latitude: 10, longitude: 100 } } as GeolocationPosition);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('กำลังรับพิกัด');
