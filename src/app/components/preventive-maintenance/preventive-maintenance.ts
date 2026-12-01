@@ -1,13 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Asset, ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { ServiceRecordClosure } from '../../services/service-record-closure.service';
-import { Attachment, ServiceRecordService } from '../../services/service-record.service';
+import { ServiceRecordService } from '../../services/service-record.service';
 import { map } from 'rxjs';
+import { WorkCompletion } from '../work-completion/work-completion';
 
 type CalendarView = 'week' | 'month';
 type CalendarDay = {
@@ -20,7 +21,7 @@ type CalendarDay = {
 
 @Component({
   selector: 'app-preventive-maintenance',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, WorkCompletion],
   providers: [ServiceRecordClosure],
   templateUrl: './preventive-maintenance.html',
   styleUrl: './preventive-maintenance.css',
@@ -33,6 +34,7 @@ export class PreventiveMaintenance {
   private readonly serviceRecordService = inject(ServiceRecordService);
   protected readonly auth = inject(AuthService);
   protected readonly closer = inject(ServiceRecordClosure);
+  @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
   private formVersion = 0;
 
   protected readonly weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
@@ -44,11 +46,9 @@ export class PreventiveMaintenance {
   protected readonly isFormOpen = signal(false);
   protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
+  protected readonly isWorking = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly editingRecordId = signal<number | null>(null);
-  protected readonly savedAttachments = signal<Attachment[]>([]);
-  protected readonly previewImage = signal<Attachment | null>(null);
-  protected readonly previewZoom = signal(1);
 
   protected readonly planForm = this.formBuilder.nonNullable.group({
     assetId: [0, Validators.min(1)],
@@ -157,7 +157,6 @@ export class PreventiveMaintenance {
     });
     this.planForm.markAsPristine();
     this.applyPlanFormState(record);
-    this.loadAttachments(record.id);
     this.isFormOpen.set(true);
   }
 
@@ -175,52 +174,29 @@ export class PreventiveMaintenance {
     });
     this.planForm.markAsPristine();
     this.applyPlanFormState(null);
-    this.savedAttachments.set([]);
     this.isFormOpen.set(true);
   }
 
   protected closeForm(): void {
+    if (this.isSaving() || this.isWorking()) return;
+    if (
+      this.workCompletion?.hasUnsavedChanges() &&
+      !confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')
+    ) return;
+    this.dismissForm();
+  }
+
+  private dismissForm(): void {
     this.formVersion++;
     this.isFormOpen.set(false);
     this.editingRecordId.set(null);
-    this.savedAttachments.set([]);
-  }
-
-  protected getAttachmentUrl(attachment: Attachment): string {
-    return this.serviceRecordService.getAttachmentDownloadUrl(attachment.id);
-  }
-
-  protected isImageAttachment(attachment: Attachment): boolean {
-    return attachment.fileType.startsWith('image/');
-  }
-
-  protected openImagePreview(attachment: Attachment): void {
-    this.previewZoom.set(1);
-    this.previewImage.set(attachment);
-  }
-
-  protected closeImagePreview(): void {
-    this.previewImage.set(null);
-  }
-
-  protected zoomIn(): void {
-    this.previewZoom.update((zoom) => Math.min(zoom + 0.25, 4));
-  }
-
-  protected zoomOut(): void {
-    this.previewZoom.update((zoom) => Math.max(zoom - 0.25, 0.5));
-  }
-
-  protected resetZoom(): void {
-    this.previewZoom.set(1);
-  }
-
-  protected isVideoAttachment(attachment: Attachment): boolean {
-    return attachment.fileType.startsWith('video/');
   }
 
   protected savePlan(): void {
-    if (this.planForm.invalid || this.isSaving() || this.isEditingCompleted() || this.editingRecordClosing()) {
+    if (
+      this.planForm.invalid || this.isSaving() || this.isWorking() ||
+      this.isEditingCompleted() || this.editingRecordClosing()
+    ) {
       this.planForm.markAllAsTouched();
       return;
     }
@@ -233,7 +209,6 @@ export class PreventiveMaintenance {
       this.errorMessage.set('กรุณาระบุวันที่สิ้นสุดที่ไม่ก่อนวันที่เริ่มงาน');
       return;
     }
-    this.isSaving.set(true);
     this.errorMessage.set('');
     const draft = {
       assetId: value.assetId,
@@ -242,6 +217,15 @@ export class PreventiveMaintenance {
       details: value.details.trim(),
     };
     const editingId = this.editingRecordId();
+    if (editingId !== null && this.workCompletion?.hasUnsavedChanges()) {
+      this.workCompletion.saveWithRecordChanges(draft, () => {
+        this.selectedDate.set(value.date);
+        this.visibleDate.set(this.parseDateKey(value.date));
+        this.dismissForm();
+      });
+      return;
+    }
+    this.isSaving.set(true);
     const request =
       editingId !== null
         ? this.serviceRecordService.update(editingId, draft).pipe(map((record) => [record]))
@@ -264,9 +248,11 @@ export class PreventiveMaintenance {
         this.selectedDate.set(value.date);
         this.visibleDate.set(this.parseDateKey(value.date));
         this.isSaving.set(false);
-        this.isFormOpen.set(false);
-        this.editingRecordId.set(null);
-        this.planForm.patchValue({ details: '' });
+        if (editingId === null && value.repeatInterval === 'none' && createdRecords.length === 1) {
+          this.editRecord(createdRecords[0]);
+        } else {
+          this.dismissForm();
+        }
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage.set(error.error?.error ?? 'ไม่สามารถบันทึกงาน PM ได้');
@@ -277,14 +263,23 @@ export class PreventiveMaintenance {
 
   protected closeRecord(record: ServiceRecord, event?: Event, fromForm = false): void {
     event?.stopPropagation();
-    if (this.isSaving()) return;
+    if (this.isSaving() || this.isWorking()) return;
     const formVersion = this.formVersion;
-    this.closer.close(record, fromForm && this.planForm.dirty, (updated) => {
+    const hasUnsavedChanges =
+      fromForm && (this.planForm.dirty || !!this.workCompletion?.hasUnsavedChanges());
+    this.closer.close(record, hasUnsavedChanges, (updated) => {
       this.records.update((records) =>
         records.map((current) => (current.id === updated.id ? updated : current)),
       );
-      if (fromForm && this.formVersion === formVersion) this.closeForm();
+      if (fromForm && this.formVersion === formVersion) this.dismissForm();
     });
+  }
+
+  protected onRecordUpdated(record: ServiceRecord): void {
+    this.records.update((records) =>
+      records.map((current) => (current.id === record.id ? record : current)),
+    );
+    this.planForm.markAsPristine();
   }
 
   protected recordsForDate(date: string): ServiceRecord[] {
@@ -321,16 +316,6 @@ export class PreventiveMaintenance {
       this.planForm.controls.repeatEndDate.disable();
     }
     if (record?.isCompleted) this.planForm.disable();
-  }
-
-  private loadAttachments(recordId: number): void {
-    this.serviceRecordService.getAttachments(recordId).subscribe({
-      next: (attachments) => {
-        if (this.editingRecordId() === recordId) this.savedAttachments.set(attachments);
-      },
-      error: (error: HttpErrorResponse) =>
-        this.errorMessage.set(error.error?.error ?? 'ไม่สามารถโหลดไฟล์แนบได้'),
-    });
   }
 
   private movePeriod(direction: number): void {

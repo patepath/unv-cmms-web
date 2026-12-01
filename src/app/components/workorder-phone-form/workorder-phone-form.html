@@ -126,8 +126,14 @@
         </dl>
       </section>
 
+      @if (orderGpsAssetError()) {
+        <p class="message error" role="alert">{{ orderGpsAssetError() }}</p>
+      }
       <app-work-completion
         [record]="order"
+        [showGps]="true"
+        [captureWorkGps]="true"
+        [gpsAsset]="orderGpsAsset()"
         [canCloseJob]="auth.currentUser()?.role === 'Administrator' && !!auth.currentUser()?.isActive"
         (workOrderUpdated)="onOrderUpdated($event)"
         (savingChange)="isWorking.set($event)"
@@ -149,7 +155,6 @@
 
     } @else if (view() === 'create') {
       <form [formGroup]="form" (ngSubmit)="save()">
-        <app-work-gps [asset]="equipment" />
         <label>หัวข้องาน<input formControlName="title" placeholder="ระบุหัวข้องาน" /></label>
         <label>
           รายละเอียดงาน

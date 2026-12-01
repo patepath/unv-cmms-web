@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ViewChild, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ViewChild, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Asset } from '../../interface';
@@ -12,11 +13,11 @@ import {
   WorkOrderStatus,
 } from '../../services/work-order.service';
 import { WorkCompletion } from '../work-completion/work-completion';
-import { WorkGps } from '../work-gps/work-gps';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-workorder-phone-form',
-  imports: [ReactiveFormsModule, WorkCompletion, WorkGps, RouterLink],
+  imports: [ReactiveFormsModule, WorkCompletion, RouterLink],
   templateUrl: './workorder-phone-form.html',
   styleUrl: './workorder-phone-form.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,6 +29,8 @@ export class WorkorderPhoneForm {
   private readonly formBuilder = inject(FormBuilder);
   private readonly assetService = inject(AssetService);
   private readonly workOrderService = inject(WorkOrderService);
+  private readonly destroyRef = inject(DestroyRef);
+  private orderAssetRequest?: Subscription;
   @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
 
   protected readonly technicians = WORK_ORDER_TECHNICIANS;
@@ -35,6 +38,8 @@ export class WorkorderPhoneForm {
   protected readonly asset = signal<Asset | null>(null);
   protected readonly orders = signal<WorkOrder[]>([]);
   protected readonly selectedOrder = signal<WorkOrder | null>(null);
+  protected readonly orderGpsAsset = signal<Asset | null>(null);
+  protected readonly orderGpsAssetError = signal('');
   protected readonly view = signal<'list' | 'create' | 'order'>('list');
   protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
@@ -129,6 +134,7 @@ export class WorkorderPhoneForm {
           this.isSaving.set(false);
           this.orders.update((orders) => [...orders, order]);
           this.selectedOrder.set(order);
+          this.loadOrderGpsAsset(order);
           this.view.set('order');
         },
         error: (error: HttpErrorResponse) => {
@@ -140,6 +146,7 @@ export class WorkorderPhoneForm {
 
   protected selectOrder(order: WorkOrder): void {
     this.selectedOrder.set(order);
+    this.loadOrderGpsAsset(order);
     this.view.set('order');
   }
 
@@ -152,6 +159,9 @@ export class WorkorderPhoneForm {
 
   protected showList(): void {
     this.errorMessage.set('');
+    this.orderAssetRequest?.unsubscribe();
+    this.orderGpsAsset.set(null);
+    this.orderGpsAssetError.set('');
     this.selectedOrder.set(null);
     this.view.set('list');
   }
@@ -175,6 +185,26 @@ export class WorkorderPhoneForm {
       Completed: 'ปิดงานแล้ว',
     };
     return labels[status];
+  }
+
+  private loadOrderGpsAsset(order: WorkOrder): void {
+    this.orderAssetRequest?.unsubscribe();
+    this.orderGpsAsset.set(null);
+    this.orderGpsAssetError.set('');
+    if (order.assetId == null) return;
+    const currentAsset = this.asset();
+    if (currentAsset?.id === order.assetId) {
+      this.orderGpsAsset.set(currentAsset);
+      return;
+    }
+    this.orderAssetRequest = this.assetService.get(order.assetId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (asset) => this.orderGpsAsset.set(asset),
+        error: (error: HttpErrorResponse) => {
+          this.orderGpsAssetError.set(error.error?.error ?? 'ไม่สามารถโหลดพิกัดเครื่องจักรของใบสั่งงานได้');
+        },
+      });
   }
 
   private loadAsset(equipmentCode: string): void {

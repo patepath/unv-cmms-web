@@ -39,15 +39,17 @@ import { Asset, GpsCoordinates } from '../../interface';
   `,
 })
 export class WorkGps implements OnInit {
-  readonly asset = input.required<Asset>();
+  readonly asset = input<Asset | null>(null);
   protected readonly workGps = signal<GpsCoordinates | null>(null);
   protected readonly isLocating = signal(true);
   protected readonly gpsError = signal('');
   private readonly destroyRef = inject(DestroyRef);
+  private requestVersion = 0;
 
   protected readonly distanceFromAsset = computed(() => {
     const gps = this.workGps();
-    const { latitude, longitude } = this.asset();
+    const latitude = this.asset()?.latitude;
+    const longitude = this.asset()?.longitude;
     if (
       !gps ||
       latitude == null ||
@@ -72,15 +74,24 @@ export class WorkGps implements OnInit {
   });
 
   ngOnInit(): void {
+    this.capture();
+  }
+
+  capture(onResult?: (coordinates: GpsCoordinates | null) => void): void {
+    const requestVersion = ++this.requestVersion;
+    this.isLocating.set(true);
+    this.gpsError.set('');
     if (!navigator.geolocation) {
       this.gpsError.set('อุปกรณ์ไม่รองรับ GPS หรือเบราว์เซอร์ไม่อนุญาตให้เข้าถึงตำแหน่ง');
       this.isLocating.set(false);
+      this.workGps.set(null);
+      onResult?.(null);
       return;
     }
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        if (this.destroyRef.destroyed) return;
+        if (this.destroyRef.destroyed || requestVersion !== this.requestVersion) return;
         if (
           !Number.isFinite(position.coords.latitude) ||
           !Number.isFinite(position.coords.longitude) ||
@@ -89,16 +100,20 @@ export class WorkGps implements OnInit {
         ) {
           this.gpsError.set('พิกัด GPS ที่ได้รับไม่ถูกต้อง');
           this.isLocating.set(false);
+          this.workGps.set(null);
+          onResult?.(null);
           return;
         }
-        this.workGps.set({
+        const gps = {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
-        });
+        };
+        this.workGps.set(gps);
         this.isLocating.set(false);
+        onResult?.(gps);
       },
       (error) => {
-        if (this.destroyRef.destroyed) return;
+        if (this.destroyRef.destroyed || requestVersion !== this.requestVersion) return;
         const messages: Record<number, string> = {
           1: 'ผู้ใช้ไม่อนุญาตการเข้าถึงตำแหน่ง',
           2: 'ไม่สามารถระบุตำแหน่งได้',
@@ -106,6 +121,8 @@ export class WorkGps implements OnInit {
         };
         this.gpsError.set(messages[error.code] ?? 'ไม่สามารถรับพิกัด GPS ได้');
         this.isLocating.set(false);
+        this.workGps.set(null);
+        onResult?.(null);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     );

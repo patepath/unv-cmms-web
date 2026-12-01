@@ -7,6 +7,7 @@ import {
   Input,
   OnChanges,
   Output,
+  ViewChild,
   inject,
   signal,
 } from '@angular/core';
@@ -21,6 +22,9 @@ import { ImageLightbox } from '../image-lightbox/image-lightbox';
 import { WorkGps } from '../work-gps/work-gps';
 
 type CompletionAttachment = Omit<Attachment, 'serviceRecordId'>;
+type CompletionChanges =
+  | { kind: 'record'; draft: Parameters<ServiceRecordService['update']>[1] }
+  | { kind: 'order'; draft: Parameters<WorkOrderService['update']>[1] };
 
 @Component({
   selector: 'app-work-completion',
@@ -35,6 +39,9 @@ export class WorkCompletion implements OnChanges {
   @Input() equipmentGps: GpsCoordinates | null = null;
   @Input() gpsAsset: Asset | null = null;
   @Input() canCloseJob = false;
+  @Input() showSaveButton = true;
+  @Input() showMachineStatus = true;
+  @Input() captureWorkGps = false;
   @Output() readonly recordUpdated = new EventEmitter<ServiceRecord>();
   @Output() readonly workOrderUpdated = new EventEmitter<WorkOrder>();
   @Output() readonly savingChange = new EventEmitter<boolean>();
@@ -45,6 +52,7 @@ export class WorkCompletion implements OnChanges {
   private readonly workOrderService = inject(WorkOrderService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
+  @ViewChild(WorkGps) private workGps?: WorkGps;
   private loadedRecordKey: string | null = null;
   private recordVersion = 0;
   private attachmentRequest?: Subscription;
@@ -53,6 +61,7 @@ export class WorkCompletion implements OnChanges {
   protected readonly pendingMediaReads = signal(0);
   protected readonly errorMessage = signal('');
   protected readonly successMessage = signal('');
+  protected readonly locationWarning = signal('');
   protected readonly mediaItems = signal<
     Array<{
       id: string;
@@ -78,6 +87,7 @@ export class WorkCompletion implements OnChanges {
       this.savedAttachments.set([]);
       this.errorMessage.set('');
       this.successMessage.set('');
+      this.locationWarning.set('');
       this.populateWorkCompletionForm(this.record.workLog, this.isCompleted());
       this.loadSavedAttachments(this.record.id);
     }
@@ -89,19 +99,38 @@ export class WorkCompletion implements OnChanges {
     );
   }
 
-  protected saveWorkCompletion(closeJob = false): void {
+  saveWithRecordChanges(
+    changes: Parameters<ServiceRecordService['update']>[1],
+    onSuccess: () => void,
+  ): void {
+    this.saveWorkCompletion(false, { kind: 'record', draft: changes }, onSuccess);
+  }
+
+  saveWithOrderChanges(
+    changes: Parameters<WorkOrderService['update']>[1],
+    onSuccess: () => void,
+  ): void {
+    this.saveWorkCompletion(false, { kind: 'order', draft: changes }, onSuccess);
+  }
+
+  protected saveWorkCompletion(
+    closeJob = false,
+    changes?: CompletionChanges,
+    onSuccess?: () => void,
+  ): void {
     const job = this.record;
     if (closeJob && !this.canCloseJob) {
       this.errorMessage.set(`เฉพาะ Administrator เท่านั้นที่สามารถปิดงาน ${this.recordLabel(job)} ได้`);
       return;
     }
-    if (
-      this.isCompleted() ||
-      this.workCompletionForm.invalid ||
-      this.isSaving() ||
-      this.pendingMediaReads() > 0
-    ) {
+    if (this.isCompleted() || this.isSaving()) return;
+    if (this.pendingMediaReads() > 0) {
+      this.errorMessage.set('กรุณารอให้โหลดไฟล์เสร็จก่อนบันทึก');
+      return;
+    }
+    if (this.workCompletionForm.invalid) {
       this.workCompletionForm.markAllAsTouched();
+      this.errorMessage.set('กรุณาระบุรายละเอียดการปฏิบัติงานไม่เกิน 1,000 ตัวอักษร');
       return;
     }
     const names = this.mediaItems().map((item) => item.file.name);
@@ -116,12 +145,19 @@ export class WorkCompletion implements OnChanges {
     this.setSaving(true);
     this.errorMessage.set('');
     this.successMessage.set('');
+    this.locationWarning.set('');
 
-    if (closeJob && this.mediaItems().length > 0) {
-      this.uploadMediaFiles(job.id, () => this.updateWorkCompletion(job, workLog, true));
-    } else {
-      this.updateWorkCompletion(job, workLog, closeJob);
-    }
+    const save = (gps: GpsCoordinates | null) => {
+      if (closeJob && this.mediaItems().length > 0) {
+        this.uploadMediaFiles(job.id, () =>
+          this.updateWorkCompletion(job, workLog, true, changes, onSuccess, gps),
+        );
+      } else {
+        this.updateWorkCompletion(job, workLog, closeJob, changes, onSuccess, gps);
+      }
+    };
+    if (this.captureWorkGps && this.workGps) this.workGps.capture(save);
+    else save(null);
   }
 
   protected saveGps(): void {
@@ -190,6 +226,9 @@ export class WorkCompletion implements OnChanges {
     job: ServiceRecord | WorkOrder,
     workLog: string,
     closeJob: boolean,
+    changes?: CompletionChanges,
+    onSuccess?: () => void,
+    gps?: GpsCoordinates | null,
   ): void {
     const label = this.recordLabel(job);
     const request: Observable<ServiceRecord | WorkOrder> = this.isServiceRecord(job)
@@ -197,11 +236,15 @@ export class WorkCompletion implements OnChanges {
           assetId: job.assetId,
           recordType: job.recordType,
           serviceDate: job.serviceDate,
+          ...(changes?.kind === 'record' ? changes.draft : {}),
           workLog,
+          ...(gps ?? {}),
           ...(closeJob ? { isCompleted: true, completedAt: new Date().toISOString() } : {}),
         })
       : this.workOrderService.update(job.id, {
+          ...(changes?.kind === 'order' ? changes.draft : {}),
           workLog,
+          ...(gps ?? {}),
           ...(closeJob ? { status: 'Completed' as const } : {}),
         });
     request.subscribe({
@@ -212,11 +255,22 @@ export class WorkCompletion implements OnChanges {
         this.successMessage.set(
           closeJob ? `ปิดงาน ${label} เรียบร้อยแล้ว` : `บันทึกการปฏิบัติงาน ${label} เรียบร้อยแล้ว`,
         );
+        if (this.captureWorkGps) {
+          if (!gps) {
+            this.locationWarning.set('บันทึกงานแล้ว แต่ไม่สามารถบันทึกพิกัด GPS ปัจจุบันได้');
+          } else if (updatedJob.distanceMeters == null) {
+            this.locationWarning.set('บันทึกพิกัด GPS แล้ว แต่ไม่สามารถคำนวณระยะจากเครื่องจักรได้');
+          }
+        }
         this.populateWorkCompletionForm(updatedJob.workLog, this.isCompleted());
-        if (!closeJob && this.mediaItems().length > 0) {
-          this.uploadMediaFiles(job.id, () => this.setSaving(false));
-        } else {
+        const finish = () => {
           this.setSaving(false);
+          onSuccess?.();
+        };
+        if (!closeJob && this.mediaItems().length > 0) {
+          this.uploadMediaFiles(job.id, finish);
+        } else {
+          finish();
         }
       },
       error: (error: HttpErrorResponse) => {
@@ -228,7 +282,9 @@ export class WorkCompletion implements OnChanges {
           error.error?.error ??
             (closeJob
               ? `ไม่สามารถปิดงาน ${label} ได้`
-              : `ไม่สามารถบันทึกการปฏิบัติงาน ${label} ได้`),
+              : changes
+                ? `ไม่สามารถบันทึกการแก้ไขงาน ${label} ได้`
+                : `ไม่สามารถบันทึกการปฏิบัติงาน ${label} ได้`),
         );
       },
     });

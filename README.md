@@ -111,6 +111,15 @@ for the equipment itself. These are separate from coordinates saved on a
 maintenance job. API startup adds nullable GPS columns to `assets` via
 AutoMigrate; deploy the API migration before the updated web app.
 
+When saving or closing a Work Order, OM or PM job on a phone, the app requests
+the current GPS position. The API stores it on the job and calculates the
+distance in meters from that job's equipment coordinates. If GPS is unavailable,
+the work is still saved and the previous job coordinates are retained; if the
+equipment has no coordinates, the position is saved but the distance is empty.
+The app warns in either case. API startup adds the required nullable job columns;
+deploy the API update before the web app. Geolocation requires a secure browser
+context (HTTPS or localhost) and location permission.
+
 On the PM phone page, select a date to load that equipment's jobs for the
 date. The current local date is selected initially; if there are multiple
 jobs, select one from the list.

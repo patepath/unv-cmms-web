@@ -36,8 +36,8 @@ export class DefaultLayout {
   protected readonly menuItems: MenuItem[] = [
     { label: 'ภาพรวม', icon: 'overview', path: 'overview' },
     { label: 'ใบสั่งงาน', icon: 'work-orders', path: 'work-orders' },
-    { label: 'การบำรุงรักษาเชิงป้องกัน (PM)', icon: 'maintenance', path: 'preventive-maintenance' },
     { label: 'การบำรุงรักษาเชิงปฏิบัติ (OM)', icon: 'operative-maintenance', path: 'operative-maintenance' },
+    { label: 'การบำรุงรักษาเชิงป้องกัน (PM)', icon: 'maintenance', path: 'preventive-maintenance' },
     { label: 'รายงาน', icon: 'reports', path: 'reports' },
     { label: 'รายการเครื่องจักร', icon: 'assets', path: 'assets-list' },
     { label: 'รายชื่ออาคาร', icon: 'building', path: 'building-list' },

@@ -297,6 +297,25 @@ button {
   gap: 15px;
 }
 
+.work-completion-section {
+  min-width: 0;
+  margin: 10px 0 0;
+  border: 0;
+  /* border-top: 1px solid #e5ebe7; */
+  padding: 8px 0 0;
+}
+
+.work-completion-section h3 {
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+
+.work-completion-hint {
+  margin: 16px 0 0;
+  color: #66736d;
+  font-size: 13px;
+}
+
 .modal-backdrop {
   position: fixed;
   z-index: 1000;
@@ -383,8 +402,9 @@ textarea {
 
 .dialog-actions {
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 20px;
 }
 
 .loading-overlay {

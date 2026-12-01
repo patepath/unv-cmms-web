@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -13,7 +14,8 @@ import { Subscription } from 'rxjs';
 import { Asset } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
-import { WORK_ORDER_TECHNICIANS, WorkOrder, WorkOrderService, WorkOrderStatus } from '../../services/work-order.service';
+import { WorkOrder, WorkOrderService, WorkOrderStatus, WorkOrderTechnician } from '../../services/work-order.service';
+import { WorkCompletion } from '../work-completion/work-completion';
 
 type CalendarView = 'week' | 'month';
 type CalendarDay = {
@@ -26,7 +28,7 @@ type CalendarDay = {
 
 @Component({
   selector: 'app-work-orders',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, WorkCompletion],
   templateUrl: './work-orders.html',
   styleUrl: './work-orders.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,18 +40,24 @@ export class WorkOrders {
   private readonly assetService = inject(AssetService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly today = new Date();
+  @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
   private assetRequest?: Subscription;
+  private technicianRequest?: Subscription;
   private originalAssetId: number | null = null;
+  protected originalAssignee = 'Unassigned';
   private formVersion = 0;
 
   protected readonly weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
-  protected readonly technicians = WORK_ORDER_TECHNICIANS;
+  protected readonly technicians = signal<WorkOrderTechnician[]>([]);
+  protected readonly isLoadingTechnicians = signal(false);
+  protected readonly techniciansError = signal('');
   protected readonly view = signal<CalendarView>('month');
   protected readonly visibleDate = signal(new Date());
   protected readonly selectedDate = signal(this.dateKey(new Date()));
   protected readonly isFormOpen = signal(false);
   protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
+  protected readonly isWorking = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly editingOrderId = signal<number | null>(null);
   protected readonly editingOrderCompleted = signal(false);
@@ -146,6 +154,7 @@ export class WorkOrders {
     this.editingOrderId.set(order.id);
     this.editingOrderCompleted.set(order.status === 'Completed');
     this.originalAssetId = order.assetId;
+    this.originalAssignee = order.assignee;
     this.selectedDate.set(order.scheduledDate);
     this.requestForm.patchValue({
       title: order.title,
@@ -156,10 +165,12 @@ export class WorkOrders {
       priority: order.priority,
       assignee: order.assignee,
     });
+    this.requestForm.markAsPristine();
     if (order.status === 'Completed') this.requestForm.disable();
     else this.requestForm.enable();
     this.isFormOpen.set(true);
     this.loadAssets();
+    this.loadTechnicians();
   }
 
   protected openForm(date = this.selectedDate()): void {
@@ -167,6 +178,7 @@ export class WorkOrders {
     this.editingOrderId.set(null);
     this.editingOrderCompleted.set(false);
     this.originalAssetId = null;
+    this.originalAssignee = 'Unassigned';
     this.requestForm.enable();
     this.requestForm.reset({
       title: '',
@@ -179,11 +191,22 @@ export class WorkOrders {
     });
     this.isFormOpen.set(true);
     this.loadAssets();
+    this.loadTechnicians();
   }
 
   protected closeForm(): void {
+    if (this.isSaving() || this.isWorking()) return;
+    if (
+      this.workCompletion?.hasUnsavedChanges() &&
+      !confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')
+    ) return;
+    this.dismissForm();
+  }
+
+  private dismissForm(): void {
     this.formVersion++;
     this.assetRequest?.unsubscribe();
+    this.technicianRequest?.unsubscribe();
     this.isFormOpen.set(false);
     this.editingOrderId.set(null);
     this.editingOrderCompleted.set(false);
@@ -195,6 +218,7 @@ export class WorkOrders {
       this.editingOrderCompleted() ||
       this.requestForm.invalid ||
       this.isSaving() ||
+      this.isWorking() ||
       (editingId !== null && this.updatingOrderIds().has(editingId))
     ) {
       this.requestForm.markAllAsTouched();
@@ -202,7 +226,6 @@ export class WorkOrders {
     }
 
     const value = this.requestForm.getRawValue();
-    this.isSaving.set(true);
     this.errorMessage.set('');
     const draft = {
       title: value.title.trim(),
@@ -219,13 +242,23 @@ export class WorkOrders {
       scheduledDate: value.date,
       time: value.time,
     };
+    const changes = {
+      ...draft,
+      ...(value.assetId !== this.originalAssetId ? { assetId: value.assetId } : {}),
+    };
+    if (editingId !== null && this.workCompletion?.hasUnsavedChanges()) {
+      this.workCompletion.saveWithOrderChanges(changes, () => {
+        this.selectedDate.set(value.date);
+        this.visibleDate.set(this.parseDateKey(value.date));
+        this.dismissForm();
+      });
+      return;
+    }
+    this.isSaving.set(true);
     const request =
       editingId === null
         ? this.workOrderService.create({ ...draft, assetId: value.assetId })
-        : this.workOrderService.update(editingId, {
-            ...draft,
-            ...(value.assetId !== this.originalAssetId ? { assetId: value.assetId } : {}),
-          });
+        : this.workOrderService.update(editingId, changes);
 
     request.subscribe({
       next: (workOrder) => {
@@ -236,18 +269,8 @@ export class WorkOrders {
         this.selectedDate.set(value.date);
         this.visibleDate.set(this.parseDateKey(value.date));
         this.isSaving.set(false);
-        this.isFormOpen.set(false);
-        this.assetRequest?.unsubscribe();
-        this.editingOrderId.set(null);
-        this.requestForm.reset({
-          title: '',
-          details: '',
-          assetId: null,
-          date: value.date,
-          time: '09:00',
-          priority: 'Medium',
-          assignee: 'Unassigned',
-        });
+        if (editingId === null) this.editOrder(this.normalizeWorkOrder(workOrder));
+        else this.dismissForm();
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage.set(error.error?.error ?? 'ไม่สามารถบันทึกใบสั่งงานได้');
@@ -259,6 +282,34 @@ export class WorkOrders {
   protected selectedAssetMissing(): boolean {
     const id = this.requestForm.controls.assetId.value;
     return id !== null && !this.assets().some((asset) => asset.id === id);
+  }
+
+  protected technicianValue(technician: WorkOrderTechnician): string {
+    return `@${technician.username}`;
+  }
+
+  protected originalAssigneeMissing(): boolean {
+    return this.originalAssignee !== 'Unassigned' &&
+      !this.technicians().some((technician) => this.technicianValue(technician) === this.originalAssignee);
+  }
+
+  protected loadTechnicians(): void {
+    this.technicianRequest?.unsubscribe();
+    this.technicians.set([]);
+    this.techniciansError.set('');
+    this.isLoadingTechnicians.set(true);
+    this.technicianRequest = this.workOrderService.getTechnicians()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (technicians) => {
+          this.technicians.set(technicians);
+          this.isLoadingTechnicians.set(false);
+        },
+        error: (error: HttpErrorResponse) => {
+          this.techniciansError.set(error.error?.error ?? 'ไม่สามารถโหลดรายชื่อช่างเทคนิคได้');
+          this.isLoadingTechnicians.set(false);
+        },
+      });
   }
 
   protected loadAssets(): void {
@@ -308,16 +359,29 @@ export class WorkOrders {
       !this.auth.currentUser()?.isActive ||
       order.status === 'Completed' ||
       this.isSaving() ||
+      this.isWorking() ||
       this.updatingOrderIds().has(order.id)
     ) return;
-    const message = fromForm && this.requestForm.dirty
+    const message = fromForm && (this.requestForm.dirty || this.workCompletion?.hasUnsavedChanges())
       ? 'ยืนยันการปิดงาน Work Order? การแก้ไขที่ยังไม่บันทึกจะสูญหาย'
       : 'ยืนยันการปิดงาน Work Order?';
     if (!confirm(message)) return;
     const formVersion = this.formVersion;
     this.updateStatus(order, 'Completed', () => {
-      if (fromForm && this.formVersion === formVersion) this.closeForm();
+      if (fromForm && this.formVersion === formVersion) this.dismissForm();
     });
+  }
+
+  protected onWorkOrderUpdated(order: WorkOrder): void {
+    this.workOrders.update((orders) =>
+      orders.map((current) =>
+        current.id === order.id ? this.normalizeWorkOrder(order) : current,
+      ),
+    );
+    this.originalAssetId = order.assetId;
+    this.originalAssignee = order.assignee;
+    this.editingOrderCompleted.set(order.status === 'Completed');
+    this.requestForm.markAsPristine();
   }
 
   private updateStatus(order: WorkOrder, status: WorkOrderStatus, onSuccess?: () => void): void {

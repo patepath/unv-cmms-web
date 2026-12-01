@@ -14,6 +14,7 @@ export type ServiceRecord = {
   workLog: string;
   latitude?: number | null;
   longitude?: number | null;
+  distanceMeters?: number | null;
   isCompleted: boolean;
   createdAt: string;
   completedAt?: string | null;

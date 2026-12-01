@@ -5,8 +5,11 @@ import { vi } from 'vitest';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { User } from '../../services/user.service';
+import { ServiceRecordService } from '../../services/service-record.service';
 import { WorkOrder, WorkOrderService } from '../../services/work-order.service';
+import { WorkCompletion } from '../work-completion/work-completion';
 import { WorkOrders } from './work-orders';
+import { By } from '@angular/platform-browser';
 
 describe('WorkOrders completed records', () => {
   let fixture: ComponentFixture<WorkOrders>;
@@ -27,12 +30,21 @@ describe('WorkOrders completed records', () => {
   const update = vi.fn();
   const create = vi.fn();
   const retrieveAssets = vi.fn();
+  const getAttachments = vi.fn();
+  const uploadAttachments = vi.fn();
+  const getTechnicians = vi.fn();
   const currentUser = signal<User | null>(null);
 
   beforeEach(async () => {
     update.mockReset();
     create.mockReset();
     retrieveAssets.mockReset();
+    getAttachments.mockReset().mockReturnValue(of([]));
+    uploadAttachments.mockReset();
+    getTechnicians.mockReset().mockReturnValue(of([
+      { id: 2, fullName: 'ช่างหนึ่ง', username: 'tech1', isActive: true },
+      { id: 3, fullName: 'ช่างสอง', username: 'tech2', isActive: false },
+    ]));
     currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
     retrieveAssets.mockReturnValue(of([
       { id: 1, equipment_code: 'A1', location: 'อาคาร A' },
@@ -42,7 +54,12 @@ describe('WorkOrders completed records', () => {
     await TestBed.configureTestingModule({
       imports: [WorkOrders],
       providers: [
-        { provide: WorkOrderService, useValue: { get: () => of([order]), create, update } },
+        { provide: WorkOrderService, useValue: {
+          get: () => of([order]), create, update, getAttachments, uploadAttachments, getTechnicians,
+          getAttachmentDownloadUrl: (id: number) => `/attachment/${id}`,
+          deleteAttachment: vi.fn(),
+        } },
+        { provide: ServiceRecordService, useValue: {} },
         { provide: AssetService, useValue: { retrieveAssets } },
         { provide: AuthService, useValue: { currentUser, refresh: vi.fn() } },
       ],
@@ -52,6 +69,270 @@ describe('WorkOrders completed records', () => {
   });
 
   afterEach(() => vi.restoreAllMocks());
+
+  function openActiveOrder(): WorkCompletion {
+    const active: WorkOrder = { ...order, status: 'Open' };
+    fixture.componentInstance['workOrders'].set([active]);
+    fixture.componentInstance['editOrder'](active);
+    fixture.detectChanges();
+    return fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance;
+  }
+
+  it('opens the work section after creating an order', () => {
+    create.mockImplementation((draft) => of({ ...order, ...draft, id: 2 }));
+    fixture.componentInstance['openForm']();
+    fixture.componentInstance['requestForm'].patchValue({ title: 'งานใหม่' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('บันทึกใบสั่งงานก่อนเพื่อเพิ่มรายละเอียด');
+    fixture.componentInstance['createWorkOrder']();
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(WorkCompletion))).not.toBeNull();
+    expect(getAttachments).toHaveBeenCalledWith(2);
+  });
+
+  it('lists technicians from the API and saves the selected user', () => {
+    create.mockImplementation((draft) => of({ ...order, ...draft, id: 2 }));
+    fixture.componentInstance['openForm']();
+    fixture.componentInstance['requestForm'].patchValue({ title: 'งานใหม่' });
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector(
+      'select[formControlName="assignee"]',
+    ) as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
+      'Unassigned', 'ช่างหนึ่ง (tech1)', 'ช่างสอง (tech2) (ไม่ใช้งาน)',
+    ]);
+    select.value = '@tech1';
+    select.dispatchEvent(new Event('change'));
+    fixture.componentInstance['createWorkOrder']();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      assignee: '@tech1', status: 'Assigned',
+    }));
+  });
+
+  it('distinguishes technicians with identical names', () => {
+    getTechnicians.mockReturnValue(of([
+      { id: 2, fullName: 'ช่างหนึ่ง', username: 'tech1', isActive: true },
+      { id: 3, fullName: 'ช่างหนึ่ง', username: 'tech2', isActive: true },
+    ]));
+    fixture.componentInstance['openForm']();
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector(
+      'select[formControlName="assignee"]',
+    ) as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      'Unassigned', '@tech1', '@tech2',
+    ]);
+  });
+
+  it('ignores a stale technician response when the dialog is reopened', () => {
+    const first = new Subject<{ id: number; fullName: string; username: string; isActive: boolean }[]>();
+    getTechnicians.mockReturnValueOnce(first);
+    fixture.componentInstance['openForm']();
+    fixture.componentInstance['closeForm']();
+    fixture.componentInstance['openForm']();
+    first.next([{ id: 99, fullName: 'เก่า', username: 'old', isActive: true }]);
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector(
+      'select[formControlName="assignee"]',
+    ) as HTMLSelectElement;
+    expect(select.textContent).toContain('ช่างหนึ่ง');
+    expect(select.textContent).not.toContain('เก่า');
+  });
+
+  it('preserves a previous assignee when the technician list is unavailable and allows retry', () => {
+    const active: WorkOrder = { ...order, status: 'Open', assignee: 'ชื่อเดิม' };
+    fixture.componentInstance['workOrders'].set([active]);
+    getTechnicians.mockReturnValueOnce(throwError(() => ({ status: 500 })));
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    fixture.componentInstance['editOrder'](active);
+    fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector(
+      'select[formControlName="assignee"]',
+    ) as HTMLSelectElement;
+    expect(select.value).toBe('ชื่อเดิม');
+    expect(fixture.nativeElement.textContent).toContain('ไม่สามารถโหลดรายชื่อช่างเทคนิคได้');
+    const retry = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button) => button.textContent?.trim() === 'ลองอีกครั้ง');
+    retry!.click();
+    fixture.detectChanges();
+    expect(select.value).toBe('ชื่อเดิม');
+    expect(select.options.length).toBe(4);
+    fixture.componentInstance['createWorkOrder']();
+    expect(update).toHaveBeenCalledWith(active.id, expect.objectContaining({ assignee: 'ชื่อเดิม' }));
+  });
+
+  it('does not display machine status on work orders and preserves existing status', () => {
+    const active: WorkOrder = {
+      ...order, status: 'Open',
+      workLog: 'สถานะเครื่องจักร: ใช้งานไม่ได้\nรายละเอียดการปฏิบัติงาน: เดิม',
+    };
+    fixture.componentInstance['workOrders'].set([active]);
+    fixture.componentInstance['editOrder'](active);
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-work-completion select[formControlName="machineStatus"]')).toBeNull();
+    const details = fixture.nativeElement.querySelector('app-work-completion textarea') as HTMLTextAreaElement;
+    expect(details.value).toBe('เดิม');
+    details.value = 'ใหม่';
+    details.dispatchEvent(new Event('input'));
+    fixture.componentInstance['createWorkOrder']();
+    expect(update).toHaveBeenCalledWith(active.id, expect.objectContaining({
+      workLog: 'สถานะเครื่องจักร: ใช้งานไม่ได้\nรายละเอียดการปฏิบัติงาน: ใหม่',
+    }));
+  });
+
+  it('previews images and video and saves work and order changes together', async () => {
+    const active: WorkOrder = { ...order, status: 'Open' };
+    getAttachments.mockReturnValue(of([
+      { id: 20, fileName: 'saved.jpg', fileType: 'image/jpeg' },
+      { id: 21, fileName: 'saved.mp4', fileType: 'video/mp4' },
+    ]));
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    uploadAttachments.mockReturnValue(of({
+      uploaded: [
+        { id: 22, fileName: 'new.jpg', fileType: 'image/jpeg' },
+        { id: 23, fileName: 'new.mp4', fileType: 'video/mp4' },
+      ],
+      failed: [],
+    }));
+    const completion = openActiveOrder();
+    const section = fixture.nativeElement.querySelector('.work-completion-section') as HTMLElement;
+    expect(section.previousElementSibling?.querySelector('textarea[formControlName="details"]')).not.toBeNull();
+    expect(section.nextElementSibling?.querySelector('input[formControlName="date"]')).not.toBeNull();
+    expect(section.querySelector('img[src="/attachment/20"]')).not.toBeNull();
+    expect(section.querySelector('video[src="/attachment/21"]')).not.toBeNull();
+    expect(section.querySelector('button[type="submit"]')).toBeNull();
+
+    const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
+    const video = new File(['video'], 'new.mp4', { type: 'video/mp4' });
+    const input = section.querySelector('.media-input') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { configurable: true, value: [image, video] });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(section.querySelectorAll('.media-gallery .media-item')).toHaveLength(4);
+    });
+    expect(section.querySelectorAll('video')).toHaveLength(2);
+    (section.querySelector('[aria-label="ดูรูปภาพตัวอย่าง"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.image-lightbox')).not.toBeNull();
+    (fixture.nativeElement.querySelector('.image-lightbox [aria-label="ปิด"]') as HTMLButtonElement).click();
+    completion['workCompletionForm'].patchValue({ workDetails: 'ผลตรวจใหม่', machineStatus: 'normal' });
+    fixture.componentInstance['requestForm'].patchValue({
+      title: 'เปลี่ยนหัวข้อ', assetId: 2, date: '2026-01-02',
+    });
+    (fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith(1, expect.objectContaining({
+      title: 'เปลี่ยนหัวข้อ',
+      assetId: 2,
+      scheduledDate: '2026-01-02',
+      workLog: 'สถานะเครื่องจักร: ปกติ\nรายละเอียดการปฏิบัติงาน: ผลตรวจใหม่',
+    }));
+    expect(uploadAttachments).toHaveBeenCalledWith(1, [image, video]);
+    expect(fixture.componentInstance['workOrders']()[0].workLog).toContain('ผลตรวจใหม่');
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
+
+  it('retains failed uploads for retry and warns before leaving', () => {
+    const active: WorkOrder = { ...order, status: 'Open' };
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    uploadAttachments.mockReturnValue(of({ uploaded: [], failed: ['new.jpg'] }));
+    const completion = openActiveOrder();
+    const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
+    completion['mediaItems'].set([{ id: 'new', file: image, type: 'image', preview: '' }]);
+    completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    fixture.componentInstance['createWorkOrder']();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('อัปโหลดไฟล์ไม่สำเร็จ: new.jpg');
+    expect(completion['mediaItems']()).toHaveLength(1);
+    expect(fixture.componentInstance['workOrders']()[0].workLog).toContain('ตรวจแล้ว');
+    fixture.componentInstance['closeForm']();
+    expect(window.confirm).toHaveBeenCalledWith(
+      'ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?',
+    );
+    expect(fixture.componentInstance['isFormOpen']()).toBe(true);
+    uploadAttachments.mockReturnValue(of({
+      uploaded: [{ id: 22, fileName: 'new.jpg', fileType: 'image/jpeg' }], failed: [],
+    }));
+    fixture.componentInstance['createWorkOrder']();
+    fixture.detectChanges();
+    expect(uploadAttachments).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
+
+  it('saves edited work details and fields below the work section without attachments', () => {
+    const active: WorkOrder = { ...order, status: 'Open' };
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    openActiveOrder();
+    const details = fixture.nativeElement.querySelector(
+      'app-work-completion textarea',
+    ) as HTMLTextAreaElement;
+    details.value = 'ตรวจเรียบร้อย';
+    details.dispatchEvent(new Event('input'));
+    const date = fixture.nativeElement.querySelector('input[formControlName="date"]') as HTMLInputElement;
+    date.value = '2026-01-03';
+    date.dispatchEvent(new Event('input'));
+    const priority = fixture.nativeElement.querySelector(
+      'select[formControlName="priority"]',
+    ) as HTMLSelectElement;
+    priority.value = 'High';
+    priority.dispatchEvent(new Event('change'));
+    (fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(update).toHaveBeenCalledWith(active.id, expect.objectContaining({
+      scheduledDate: '2026-01-03',
+      priority: 'High',
+      workLog: expect.stringContaining('ตรวจเรียบร้อย'),
+    }));
+    expect(uploadAttachments).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
+
+  it('validates changed work details before saving order fields', () => {
+    const completion = openActiveOrder();
+    completion['workCompletionForm'].patchValue({ workDetails: '' });
+    completion['workCompletionForm'].markAsDirty();
+    fixture.componentInstance['createWorkOrder']();
+    fixture.detectChanges();
+    expect(update).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('กรุณาระบุรายละเอียดการปฏิบัติงาน');
+  });
+
+  it('prevents exiting during a combined save and preserves unsaved fields on failure', () => {
+    const response = new Subject<WorkOrder>();
+    update.mockReturnValue(response);
+    const completion = openActiveOrder();
+    completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    completion['workCompletionForm'].markAsDirty();
+    fixture.componentInstance['requestForm'].patchValue({ title: 'แก้ไขหัวข้อ' });
+    fixture.componentInstance['createWorkOrder']();
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    fixture.componentInstance['closeForm']();
+    expect(fixture.componentInstance['isFormOpen']()).toBe(true);
+    response.error({ error: { error: 'บันทึกไม่สำเร็จ' } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('บันทึกไม่สำเร็จ');
+    expect(fixture.componentInstance['requestForm'].controls.title.value).toBe('แก้ไขหัวข้อ');
+    expect(completion['workCompletionForm'].controls.workDetails.value).toBe('ตรวจแล้ว');
+  });
+
+  it('warns once before closing an order with unsaved attachments', () => {
+    const active: WorkOrder = { ...order, status: 'Open' };
+    const completion = openActiveOrder();
+    const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
+    completion['mediaItems'].set([{ id: 'new', file: image, type: 'image', preview: '' }]);
+    update.mockReturnValue(of({ ...active, status: 'Completed' }));
+    vi.mocked(window.confirm).mockReturnValue(true);
+    fixture.componentInstance['closeOrder'](active, undefined, true);
+    fixture.detectChanges();
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน Work Order? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
 
   it('shows completed orders in green regardless of priority in both calendar views', () => {
     const orders: WorkOrder[] = [
@@ -106,6 +387,8 @@ describe('WorkOrders completed records', () => {
     fixture.componentInstance['editOrder'](order);
     fixture.detectChanges();
     expect(fixture.componentInstance['requestForm'].disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('app-work-completion textarea') as HTMLTextAreaElement).disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-work-completion .media-input')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('ปิดงานแล้ว');
     expect(fixture.nativeElement.querySelector('.event-dialog button[type="submit"]')).toBeNull();
     fixture.componentInstance['createWorkOrder']();

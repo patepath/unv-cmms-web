@@ -18,6 +18,9 @@ export type WorkOrder = {
   time: string;
   details: string;
   workLog: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  distanceMeters?: number | null;
   completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -26,6 +29,13 @@ export type WorkOrder = {
 export interface WorkOrderAttachment extends Omit<Attachment, 'serviceRecordId'> {
   workOrderId: number;
 }
+
+export type WorkOrderTechnician = {
+  id: number;
+  username: string;
+  fullName: string;
+  isActive: boolean;
+};
 
 @Injectable({ providedIn: 'root' })
 export class WorkOrderService {
@@ -41,6 +51,10 @@ export class WorkOrderService {
     return this.http.get<WorkOrder>(`${this.url}${id}`);
   }
 
+  getTechnicians(): Observable<WorkOrderTechnician[]> {
+    return this.http.get<WorkOrderTechnician[]>(`${this.url}technicians`);
+  }
+
   create(
     draft: Pick<
       WorkOrder,
@@ -52,7 +66,7 @@ export class WorkOrderService {
 
   update(
     id: number,
-    draft: Partial<Omit<WorkOrder, 'id' | 'createdAt' | 'updatedAt'>>,
+    draft: Partial<Omit<WorkOrder, 'id' | 'createdAt' | 'updatedAt' | 'distanceMeters'>>,
   ): Observable<WorkOrder> {
     return this.http.put<WorkOrder>(`${this.url}${id}`, draft);
   }

@@ -877,7 +877,7 @@
         <button type="submit" class="btn btn-primary" [disabled]="isSaving">
           {{ isSaving ? 'กำลังบันทึก...' : 'บันทึก' }}
         </button>
-        <button type="button" class="btn btn-secondary ms-2" (click)="cancel()">ยกเลิก</button>
+        <button type="button" class="btn btn-secondary ms-2" (click)="cancel()">ออก</button>
       </div>
       @if (errorMessage) {
         <div class="alert alert-danger mt-2" role="alert">{{ errorMessage }}</div>

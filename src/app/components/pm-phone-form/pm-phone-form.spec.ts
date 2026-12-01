@@ -102,6 +102,35 @@ describe('PmPhoneForm', () => {
     fixture.detectChanges();
   }
 
+  it('captures current GPS when closing PM', () => {
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true, value: { getCurrentPosition: (success: PositionCallback) => success({
+        coords: { latitude: 13, longitude: 100, accuracy: 1, altitude: null,
+          altitudeAccuracy: null, heading: null, speed: null, toJSON: () => ({}) },
+        timestamp: Date.now(), toJSON: () => ({}),
+      }) },
+    });
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    button('ปิดงาน').click();
+    fixture.detectChanges();
+    expect(service.update).toHaveBeenCalledWith(5, expect.objectContaining({
+      latitude: 13, longitude: 100, isCompleted: true, workLog: expect.stringContaining('ตรวจแล้ว'),
+    }));
+  });
+
+  it('saves PM work without coordinates when GPS times out', () => {
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true, value: { getCurrentPosition: (_success: PositionCallback, error: PositionErrorCallback) =>
+        error({ code: 3, message: 'timeout', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }) },
+    });
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    button('บันทึกการปฏิบัติงาน').click();
+    fixture.detectChanges();
+    expect(service.update.mock.calls[0][1]).not.toHaveProperty('latitude');
+    expect(fixture.nativeElement.textContent).toContain('ขอพิกัดใช้เวลานานเกินไป');
+    expect(fixture.nativeElement.textContent).toContain('ไม่สามารถบันทึกพิกัด GPS ปัจจุบันได้');
+  });
+
   it('only allows administrators to close PM on mobile but still allows saving work', () => {
     currentUser.set({ id: 2, username: 'tech', fullName: 'Tech', role: 'Technician', isActive: true });
     fixture.detectChanges();

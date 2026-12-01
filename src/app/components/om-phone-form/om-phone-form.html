@@ -104,6 +104,8 @@
       <app-work-completion
         [record]="job"
         [showGps]="true"
+        [captureWorkGps]="true"
+        [gpsAsset]="equipment"
         [equipmentGps]="equipmentGps"
         [canCloseJob]="auth.currentUser()?.role === 'Administrator' && !!auth.currentUser()?.isActive"
         (recordUpdated)="onRecordUpdated($event)"
@@ -127,7 +129,6 @@
       }
     } @else if (view() === 'create') {
       <form [formGroup]="form" (ngSubmit)="save()">
-        <app-work-gps [asset]="equipment" />
         <label>
           วันที่ทำงาน
           <input type="date" formControlName="date" />

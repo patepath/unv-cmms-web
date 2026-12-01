@@ -7,7 +7,10 @@ import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { User } from '../../services/user.service';
 import { ServiceRecordService } from '../../services/service-record.service';
+import { WorkOrderService } from '../../services/work-order.service';
+import { WorkCompletion } from '../work-completion/work-completion';
 import { OperativeMaintenance } from './operative-maintenance';
+import { By } from '@angular/platform-browser';
 
 describe('OperativeMaintenance completed jobs', () => {
   let fixture: ComponentFixture<OperativeMaintenance>;
@@ -24,11 +27,17 @@ describe('OperativeMaintenance completed jobs', () => {
     updatedAt: '2026-01-01T00:00:00Z',
   };
   const update = vi.fn();
+  const create = vi.fn();
+  const getAttachments = vi.fn();
+  const uploadAttachments = vi.fn();
   const currentUser = signal<User | null>(null);
   const refresh = vi.fn();
 
   beforeEach(async () => {
     update.mockReset();
+    create.mockReset();
+    uploadAttachments.mockReset();
+    getAttachments.mockReset().mockReturnValue(of([]));
     refresh.mockReset();
     currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -40,7 +49,12 @@ describe('OperativeMaintenance completed jobs', () => {
           useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
         },
         { provide: AssetService, useValue: { retrieveAssets: () => of([]) } },
-        { provide: ServiceRecordService, useValue: { get: () => of([record]), update } },
+        { provide: ServiceRecordService, useValue: {
+          get: () => of([record]), update, create, getAttachments, uploadAttachments,
+          getAttachmentDownloadUrl: (id: number) => `/attachment/${id}`,
+          deleteAttachment: vi.fn(),
+        } },
+        { provide: WorkOrderService, useValue: {} },
         { provide: AuthService, useValue: { currentUser, refresh } },
       ],
     }).compileComponents();
@@ -49,6 +63,201 @@ describe('OperativeMaintenance completed jobs', () => {
   });
 
   afterEach(() => vi.restoreAllMocks());
+
+  function openActiveRecord(): WorkCompletion {
+    const active = { ...record, isCompleted: false };
+    fixture.componentInstance['records'].set([active]);
+    fixture.componentInstance['editRecord'](active);
+    fixture.detectChanges();
+    return fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance;
+  }
+
+  it('creates an OM job and opens its work completion section', () => {
+    const active = { ...record, isCompleted: false };
+    create.mockReturnValue(of(active));
+    fixture.componentInstance['openForm']();
+    fixture.componentInstance['eventForm'].patchValue({ assetId: 1, details: 'ตรวจเครื่อง' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('บันทึกงาน OM ก่อนเพื่อเพิ่มรายละเอียด');
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(WorkCompletion))).not.toBeNull();
+    expect(getAttachments).toHaveBeenCalledWith(active.id);
+  });
+
+  it('previews images and videos and saves work details with attachments', async () => {
+    const active = { ...record, isCompleted: false };
+    getAttachments.mockReturnValue(of([
+      { id: 20, fileName: 'saved.jpg', fileType: 'image/jpeg' },
+      { id: 21, fileName: 'saved.mp4', fileType: 'video/mp4' },
+    ]));
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    uploadAttachments.mockReturnValue(of({
+      uploaded: [
+        { id: 22, fileName: 'new.jpg', fileType: 'image/jpeg' },
+        { id: 23, fileName: 'new.mp4', fileType: 'video/mp4' },
+      ],
+      failed: [],
+    }));
+    const completion = openActiveRecord();
+    fixture.componentInstance['eventForm'].patchValue({ details: 'แก้ไขกำหนดการ' });
+    fixture.componentInstance['eventForm'].markAsDirty();
+    expect(fixture.nativeElement.querySelector('img[src="/attachment/20"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('video[src="/attachment/21"]')).not.toBeNull();
+
+    const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
+    const video = new File(['video'], 'new.mp4', { type: 'video/mp4' });
+    const input = fixture.nativeElement.querySelector('.media-input') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { configurable: true, value: [image, video] });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelectorAll('.media-gallery .media-item')).toHaveLength(4);
+    });
+    expect(fixture.nativeElement.querySelectorAll('.media-gallery video')).toHaveLength(2);
+    const preview = fixture.nativeElement.querySelector('[aria-label="ดูรูปภาพตัวอย่าง"]') as HTMLButtonElement;
+    preview.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.image-lightbox')).not.toBeNull();
+    (fixture.nativeElement.querySelector('.image-lightbox [aria-label="ปิด"]') as HTMLButtonElement).click();
+
+    completion['workCompletionForm'].patchValue({ workDetails: 'ผลตรวจใหม่', machineStatus: 'normal' });
+    const save = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button) => button.textContent?.trim() === 'บันทึกการแก้ไข');
+    expect(fixture.nativeElement.querySelector('app-work-completion button[type="submit"]')).toBeNull();
+    expect(save!.closest('.dialog-actions')?.previousElementSibling?.classList.contains('work-completion-section')).toBe(true);
+    save!.click();
+    fixture.detectChanges();
+    expect(update).toHaveBeenCalledWith(1, expect.objectContaining({
+      details: 'แก้ไขกำหนดการ',
+      workLog: 'สถานะเครื่องจักร: ปกติ\nรายละเอียดการปฏิบัติงาน: ผลตรวจใหม่',
+    }));
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(uploadAttachments).toHaveBeenCalledWith(1, [image, video]);
+    expect(fixture.componentInstance['records']()[0].workLog).toContain('ผลตรวจใหม่');
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(window.confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps failed attachments for retry after saving the record', () => {
+    const active = { ...record, isCompleted: false };
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    uploadAttachments.mockReturnValue(of({ uploaded: [], failed: ['new.jpg'] }));
+    const completion = openActiveRecord();
+    const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
+    completion['mediaItems'].set([{ id: 'new', file: image, type: 'image', preview: '' }]);
+    completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('อัปโหลดไฟล์ไม่สำเร็จ: new.jpg');
+    expect(completion['mediaItems']()).toHaveLength(1);
+    expect(fixture.componentInstance['records']()[0].workLog).toContain('ตรวจแล้ว');
+    expect(fixture.nativeElement.querySelector('.event-dialog')).not.toBeNull();
+    vi.mocked(window.confirm).mockReturnValue(false);
+    fixture.componentInstance['closeForm']();
+    expect(fixture.nativeElement.querySelector('.event-dialog')).not.toBeNull();
+    expect(window.confirm).toHaveBeenCalledWith(
+      'ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?',
+    );
+    uploadAttachments.mockReturnValue(of({
+      uploaded: [{ id: 22, fileName: 'new.jpg', fileType: 'image/jpeg' }],
+      failed: [],
+    }));
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect(uploadAttachments).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
+
+  it('prevents closing the dialog while the combined save is in progress', () => {
+    const response = new Subject<typeof record>();
+    update.mockReturnValue(response);
+    const completion = openActiveRecord();
+    completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    completion['workCompletionForm'].markAsDirty();
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('.calendar-form-fields') as HTMLFieldSetElement).disabled).toBe(true);
+    fixture.componentInstance['closeForm']();
+    expect(fixture.componentInstance['isFormOpen']()).toBe(true);
+    response.next({ ...record, isCompleted: false, workLog: 'ตรวจแล้ว' });
+    response.complete();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
+
+  it('does not save either form when changed work details are invalid', () => {
+    const completion = openActiveRecord();
+    completion['workCompletionForm'].patchValue({ workDetails: '' });
+    completion['workCompletionForm'].markAsDirty();
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect(update).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('กรุณาระบุรายละเอียดการปฏิบัติงาน');
+  });
+
+  it('saves work details without attachments through the combined button', () => {
+    const active = { ...record, isCompleted: false };
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    openActiveRecord();
+    const input = fixture.nativeElement.querySelector(
+      'app-work-completion textarea',
+    ) as HTMLTextAreaElement;
+    input.value = 'ตรวจเรียบร้อย';
+    input.dispatchEvent(new Event('input'));
+    (fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(update).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledWith(active.id, expect.objectContaining({
+      workLog: expect.stringContaining('ตรวจเรียบร้อย'),
+      details: active.details,
+    }));
+    expect(uploadAttachments).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
+
+  it('keeps both forms and files when the combined record update fails', () => {
+    update.mockReturnValue(throwError(() => ({ error: { error: 'บันทึกไม่สำเร็จ' } })));
+    const completion = openActiveRecord();
+    const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
+    completion['mediaItems'].set([{ id: 'new', file: image, type: 'image', preview: '' }]);
+    completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    fixture.componentInstance['eventForm'].patchValue({ details: 'แก้ไขกำหนดการ' });
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect(uploadAttachments).not.toHaveBeenCalled();
+    expect(fixture.componentInstance['eventForm'].controls.details.value).toBe('แก้ไขกำหนดการ');
+    expect(completion['workCompletionForm'].controls.workDetails.value).toBe('ตรวจแล้ว');
+    expect(completion['mediaItems']()).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).toContain('บันทึกไม่สำเร็จ');
+  });
+
+  it('allows editing a record without work details when the work form is unchanged', () => {
+    const active = { ...record, isCompleted: false, workLog: '' };
+    fixture.componentInstance['records'].set([active]);
+    fixture.componentInstance['editRecord'](active);
+    fixture.detectChanges();
+    update.mockReturnValue(of({ ...active, details: 'แก้ไขแล้ว' }));
+    fixture.componentInstance['eventForm'].patchValue({ details: 'แก้ไขแล้ว' });
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect(update).toHaveBeenCalledWith(active.id, expect.objectContaining({ details: 'แก้ไขแล้ว' }));
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
+
+  it('warns once before closing an OM job with unsaved attachments', () => {
+    const active = { ...record, isCompleted: false };
+    update.mockReturnValue(of({ ...active, isCompleted: true }));
+    const completion = openActiveRecord();
+    const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
+    completion['mediaItems'].set([{ id: 'new', file: image, type: 'image', preview: '' }]);
+    fixture.componentInstance['closeRecord'](active, undefined, true);
+    fixture.detectChanges();
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน OM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
+    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+  });
 
   it('shows completed OM records read-only but allows editing open ones', () => {
     fixture.componentInstance['editRecord'](record);

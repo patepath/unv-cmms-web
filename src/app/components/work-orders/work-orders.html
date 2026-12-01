@@ -132,13 +132,13 @@
               {{ editingOrderId() === null ? 'เพิ่ม Work Order' : editingOrderCompleted() ? 'ข้อมูล Work Order' : 'แก้ไข Work Order' }}
             </h2>
           </div>
-          <button type="button" class="close-button" aria-label="ปิด" (click)="closeForm()">
+          <button type="button" class="close-button" aria-label="ปิด" [disabled]="isSaving() || isWorking()" (click)="closeForm()">
             ×
           </button>
         </div>
 
-        <form [formGroup]="requestForm" (ngSubmit)="createWorkOrder()">
-          <fieldset [disabled]="editingOrderUpdating()">
+        <form id="work-order-form" [formGroup]="requestForm" (ngSubmit)="createWorkOrder()">
+          <fieldset [disabled]="editingOrderUpdating() || isSaving() || isWorking()">
           <label>
             หัวข้องาน
             <input formControlName="title" placeholder="เช่น ตรวจสอบมอเตอร์ร้อนผิดปกติ" />
@@ -175,53 +175,95 @@
             รายละเอียดงาน
             <textarea rows="4" formControlName="details" placeholder="ระบุรายละเอียดงาน"></textarea>
           </label>
+          </fieldset>
+        </form>
 
+        @if (editingOrder(); as order) {
+          <fieldset class="work-completion-section" [disabled]="isSaving() || editingOrderUpdating()">
+            <h3>การปฏิบัติงานและไฟล์แนบ</h3>
+            <app-work-completion
+              [record]="order"
+              [showSaveButton]="false"
+              [showMachineStatus]="false"
+              (workOrderUpdated)="onWorkOrderUpdated($event)"
+              (savingChange)="isWorking.set($event)"
+            />
+          </fieldset>
+
+        } @else {
+          <p class="work-completion-hint">บันทึกใบสั่งงานก่อนเพื่อเพิ่มรายละเอียดการปฏิบัติงานและไฟล์แนบ</p>
+        }
+
+        <div [formGroup]="requestForm">
+          <fieldset [disabled]="editingOrderUpdating() || isSaving() || isWorking()">
           <div class="date-time-row">
             <label>
               วันที่
-              <input type="date" formControlName="date" />
+              <input type="date" form="work-order-form" formControlName="date" />
             </label>
             <label>
               เวลา
-              <input type="time" formControlName="time" />
+              <input type="time" form="work-order-form" formControlName="time" />
             </label>
           </div>
+
           <div class="date-time-row">
             <label>
               ความสำคัญ
-              <select formControlName="priority">
+              <select form="work-order-form" formControlName="priority">
                 <option>Low</option>
                 <option>Medium</option>
                 <option>High</option>
               </select>
             </label>
+
             <label>
               ผู้รับผิดชอบ
-              <select formControlName="assignee">
-                @for (technician of technicians; track technician) {
-                  <option [value]="technician">{{ technician }}</option>
+              <select form="work-order-form" formControlName="assignee">
+                <option value="Unassigned">Unassigned</option>
+                @if (originalAssigneeMissing()) {
+                  <option [value]="originalAssignee">{{ originalAssignee }} (ผู้รับผิดชอบเดิม)</option>
+                }
+
+                @for (technician of technicians(); track technician.id) {
+                  <option [value]="technicianValue(technician)">
+                    {{ technician.fullName }} ({{ technician.username }}){{ technician.isActive ? '' : ' (ไม่ใช้งาน)' }}
+                  </option>
                 }
               </select>
             </label>
           </div>
+
+          @if (isLoadingTechnicians()) {
+            <p role="status">กำลังโหลดรายชื่อช่างเทคนิค...</p>
+
+          } @else if (techniciansError()) {
+            <div class="error-banner" role="alert">
+              {{ techniciansError() }}
+              <button type="button" class="secondary-button" (click)="loadTechnicians()">ลองอีกครั้ง</button>
+            </div>
+          }
           </fieldset>
-          <div class="dialog-actions">
-            <button type="button" class="secondary-button" (click)="closeForm()">ยกเลิก</button>
-            @if (errorMessage()) {
-              <div class="error-banner" role="alert">{{ errorMessage() }}</div>
-            }
+        </div>
+
+        @if (errorMessage()) {
+          <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+        }
+
+        <div class="dialog-actions">
+            <button type="button" class="secondary-button" [disabled]="isSaving() || isWorking()" (click)="closeForm()">ออก</button>
             @if (editingOrder(); as order) {
               @if (order.status !== 'Completed' && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
                 <button type="button" class="secondary-button"
-                  [disabled]="isSaving() || updatingOrderIds().has(order.id)"
+                  [disabled]="isSaving() || isWorking() || updatingOrderIds().has(order.id)"
                   (click)="closeOrder(order, $event, true)">ปิดงาน</button>
               }
             }
             @if (!editingOrderCompleted()) {
-            <button type="submit" class="primary-button"
-              [disabled]="isSaving() || editingOrderUpdating()">
+            <button type="submit" form="work-order-form" class="primary-button"
+              [disabled]="isSaving() || isWorking() || editingOrderUpdating()">
               {{
-                isSaving()
+                isSaving() || isWorking()
                   ? 'กำลังบันทึก...'
                   : editingOrderId() === null
                     ? 'บันทึกใบสั่งงาน'
@@ -229,8 +271,7 @@
               }}
             </button>
             }
-          </div>
-        </form>
+        </div>
       </section>
     </div>
   }

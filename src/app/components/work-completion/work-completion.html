@@ -28,10 +28,10 @@
               controls
             ></video>
           } @else {
-            <div class="media-preview file-preview">
+            <a class="media-preview file-preview" [href]="getAttachmentPreviewUrl(attachment)" target="_blank" rel="noopener">
               <span>📄</span>
               <small>{{ attachment.fileName }}</small>
-            </div>
+            </a>
           }
           @if (!isCompleted()) {
             <button
@@ -53,8 +53,8 @@
   </section>
 }
 
-<form [formGroup]="workCompletionForm" (ngSubmit)="saveWorkCompletion()">
-  @if (showGps && isServiceRecord(record)) {
+<form [formGroup]="workCompletionForm" (ngSubmit)="showSaveButton && saveWorkCompletion()">
+  @if (showGps) {
     <section class="gps-card">
       <h3>พิกัด GPS ของงาน</h3>
       @if (record.latitude != null && record.longitude != null) {
@@ -62,15 +62,19 @@
       } @else if (!gpsAsset) {
         <p>ยังไม่ได้บันทึกพิกัด</p>
       }
-      @if (gpsAsset; as asset) {
-        <app-work-gps [asset]="asset" />
-      } @else if (!isCompleted()) {
+      @if (record.distanceMeters != null) {
+        <p>ระยะที่บันทึก: {{ record.distanceMeters.toFixed(2) }} เมตร</p>
+      }
+      @if ((gpsAsset || captureWorkGps) && !(captureWorkGps && isCompleted())) {
+        <app-work-gps [asset]="gpsAsset" />
+      }
+      @if (isServiceRecord(record) && (!gpsAsset || captureWorkGps) && !isCompleted()) {
         @if (equipmentGps; as gps) {
           <p>พิกัดจากหน้าเครื่องจักร: {{ gps.latitude.toFixed(6) }}, {{ gps.longitude.toFixed(6) }}</p>
           <button type="button" class="save-button" [disabled]="isSaving()" (click)="saveGps()">
             บันทึกพิกัด GPS
           </button>
-        } @else {
+        } @else if (!captureWorkGps) {
           <p>ไม่มีพิกัดจากหน้าเครื่องจักร กรุณากลับไปเปิด GPS และรอรับพิกัด</p>
         }
       }
@@ -85,14 +89,16 @@
         placeholder="บันทึกการปฏิบัติงาน ผลการตรวจสอบ และสิ่งที่ปรับแต่งหรือเปลี่ยน"
       ></textarea>
     </label>
-    <label>
-      สถานะเครื่องจักร
-      <select class="form-select" formControlName="machineStatus">
-        <option value="normal">ปกติ</option>
-        <option value="adjustment">มีปรับแต่ง</option>
-        <option value="not-working">ใช้งานไม่ได้</option>
-      </select>
-    </label>
+    @if (showMachineStatus) {
+      <label>
+        สถานะเครื่องจักร
+        <select class="form-select" formControlName="machineStatus">
+          <option value="normal">ปกติ</option>
+          <option value="adjustment">มีปรับแต่ง</option>
+          <option value="not-working">ใช้งานไม่ได้</option>
+        </select>
+      </label>
+    }
   </fieldset>
 
   @if (!isCompleted()) {
@@ -149,10 +155,15 @@
   @if (errorMessage()) {
     <div class="message error" role="alert">{{ errorMessage() }}</div>
   }
+  @if (locationWarning()) {
+    <div class="message error" role="alert">{{ locationWarning() }}</div>
+  }
   @if (!isCompleted()) {
-    <button class="save-button" type="submit" [disabled]="isSaving() || pendingMediaReads() > 0">
-      {{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกการปฏิบัติงาน' }}
-    </button>
+    @if (showSaveButton) {
+      <button class="save-button" type="submit" [disabled]="isSaving() || pendingMediaReads() > 0">
+        {{ isSaving() ? 'กำลังบันทึก...' : 'บันทึกการปฏิบัติงาน' }}
+      </button>
+    }
     @if (canCloseJob) {
       <button
         class="save-button"

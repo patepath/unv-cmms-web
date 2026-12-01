@@ -120,13 +120,14 @@
               {{ editingRecordId() === null ? 'เพิ่มงาน OM' : editingRecordCompleted() ? 'ข้อมูลงาน OM' : 'แก้ไขงาน OM' }}
             </h2>
           </div>
-          <button type="button" class="close-button" aria-label="ปิด" (click)="closeForm()">
+          <button type="button" class="close-button" aria-label="ปิด" [disabled]="isSaving() || isWorking()" (click)="closeForm()">
             ×
           </button>
         </div>
 
-        <form [formGroup]="eventForm" (ngSubmit)="saveEvent()">
-          <fieldset class="calendar-form-fields" [disabled]="editingRecordClosing()">
+        <form id="om-event-form" [formGroup]="eventForm" (ngSubmit)="saveEvent()">
+          <fieldset class="calendar-form-fields" [disabled]="editingRecordClosing() || isWorking()">
+
           <label>
             เครื่องจักร
             <select formControlName="assetId">
@@ -138,20 +139,24 @@
               }
             </select>
           </label>
+
           <div class="date-time-row">
             <label>
               วันที่
               <input type="date" formControlName="date" />
             </label>
+
             <label>
               เวลาเริ่มต้น
               <input type="time" formControlName="startTime" />
             </label>
+
             <label>
               เวลาสิ้นสุด
               <input type="time" formControlName="endTime" />
             </label>
           </div>
+
           <label>
             รายละเอียดงาน
             <textarea
@@ -161,35 +166,51 @@
             ></textarea>
           </label>
           </fieldset>
+        </form>
 
-          @if (errorMessage()) {
-            <div class="error-banner" role="alert">{{ errorMessage() }}</div>
-          }
-          @if (closer.error()) {
-            <div class="error-banner" role="alert">{{ closer.error() }}</div>
-          }
 
-          <div class="dialog-actions">
-            <button type="button" class="secondary-button" (click)="closeForm()">ยกเลิก</button>
-            @if (editingRecord(); as record) {
-              @if (!record.isCompleted && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
-                <button type="button" class="secondary-button" [disabled]="isSaving() || editingRecordClosing()"
-                  (click)="closeRecord(record, $event, true)">ปิดงาน</button>
-              }
+        @if (editingRecord(); as record) {
+          <fieldset class="work-completion-section" [disabled]="isSaving() || editingRecordClosing()">
+            <h3>การปฏิบัติงานและไฟล์แนบ</h3>
+            <app-work-completion
+              [record]="record"
+              [showSaveButton]="false"
+              (recordUpdated)="onRecordUpdated($event)"
+              (savingChange)="isWorking.set($event)"
+            />
+          </fieldset>
+
+        } @else {
+          <p class="work-completion-hint">บันทึกงาน OM ก่อนเพื่อเพิ่มรายละเอียดการปฏิบัติงานและไฟล์แนบ</p>
+        }
+
+        @if (errorMessage()) {
+          <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+        }
+        @if (closer.error()) {
+          <div class="error-banner" role="alert">{{ closer.error() }}</div>
+        }
+
+        <div class="dialog-actions">
+          <button type="button" class="secondary-button" [disabled]="isSaving() || isWorking()" (click)="closeForm()">ออก</button>
+          @if (editingRecord(); as record) {
+            @if (!record.isCompleted && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
+              <button type="button" class="secondary-button" [disabled]="isSaving() || isWorking() || editingRecordClosing()"
+                (click)="closeRecord(record, $event, true)">ปิดงาน</button>
             }
-            @if (!editingRecordCompleted()) {
-            <button type="submit" class="primary-button" [disabled]="isSaving() || editingRecordClosing()">
+          }
+          @if (!editingRecordCompleted()) {
+            <button type="submit" form="om-event-form" class="primary-button" [disabled]="isSaving() || isWorking() || editingRecordClosing()">
               {{
-                isSaving()
+                isSaving() || isWorking()
                   ? 'กำลังบันทึก...'
                   : editingRecordId() === null
                     ? 'บันทึกงาน OM'
                     : 'บันทึกการแก้ไข'
               }}
             </button>
-            }
-          </div>
-        </form>
+          }
+        </div>
       </section>
     </div>
   }

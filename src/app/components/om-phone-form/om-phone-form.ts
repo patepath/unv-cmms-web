@@ -7,11 +7,10 @@ import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { ServiceRecordService } from '../../services/service-record.service';
 import { WorkCompletion } from '../work-completion/work-completion';
-import { WorkGps } from '../work-gps/work-gps';
 
 @Component({
   selector: 'app-om-phone-form',
-  imports: [ReactiveFormsModule, WorkCompletion, WorkGps],
+  imports: [ReactiveFormsModule, WorkCompletion],
   templateUrl: './om-phone-form.html',
   styleUrl: './om-phone-form.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
