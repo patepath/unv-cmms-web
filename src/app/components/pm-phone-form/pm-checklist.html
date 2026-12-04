@@ -1,0 +1,40 @@
+@if (checklist; as list) {
+  <section class="checklist" aria-label="รายการตรวจเช็ค PM">
+    <h3>รายการตรวจเช็ค PM</h3>
+    <p>{{ list.formCode }} · {{ list.formName }}</p>
+    <p>ระบุผลตามที่ตรวจจริง รายการที่ยังไม่ได้ตรวจสามารถเว้นไว้ได้</p>
+    @for (item of list.items; track item.id; let i = $index) {
+      <article class="check-item">
+        @if (i === 0 || list.items[i - 1].group !== item.group) {
+          <h4>{{ item.group }}</h4>
+        }
+        <strong>{{ item.title }}</strong>
+        <p>เกณฑ์: {{ item.criteria }}</p>
+        <label>
+          ผลการตรวจ
+          <select [value]="item.status" [disabled]="disabled || record.isCompleted" (change)="update(i, 'status', $event)">
+            <option value="">ยังไม่ได้ตรวจ</option>
+            <option value="normal">ปกติ</option>
+            <option value="abnormal">ผิดปกติ</option>
+            <option value="not_applicable">ไม่เกี่ยวข้อง</option>
+          </select>
+        </label>
+        <label>
+          ค่าที่วัดได้
+          <input type="text" maxlength="1000" [value]="item.measuredValue" [disabled]="disabled || record.isCompleted" (input)="update(i, 'measuredValue', $event)" />
+        </label>
+        <label>
+          หมายเหตุ / แนวทางแก้ไข
+          <textarea rows="2" maxlength="1000" [value]="item.remarks" [disabled]="disabled || record.isCompleted" (input)="update(i, 'remarks', $event)"></textarea>
+        </label>
+      </article>
+    }
+    @if (!record.isCompleted) {
+      <p>กด “บันทึกการปฏิบัติงาน” ด้านล่างเพื่อบันทึกรายการตรวจ</p>
+    }
+  </section>
+} @else {
+  <section class="checklist" role="status">
+    ไม่มีแบบฟอร์มตรวจเช็คที่จับคู่กับประเภทเครื่องจักรนี้ได้แน่นอน
+  </section>
+}

@@ -99,6 +99,22 @@
       </dl>
     </section>
 
+    @if (!isWorkOrder(job) && job.pmChecklist; as checklist) {
+      <section class="detail-card" aria-label="ผลการตรวจเช็ค PM">
+        <h2>ผลการตรวจเช็ค PM</h2>
+        <p>{{ checklist.formCode }} · {{ checklist.formName }}</p>
+        @for (item of checklist.items; track item.id) {
+          <div>
+            <h3>{{ item.title }}</h3>
+            <p>เกณฑ์: {{ item.criteria }}</p>
+            <p>ผล: {{ item.status === 'normal' ? 'ปกติ' : item.status === 'abnormal' ? 'ผิดปกติ' : item.status === 'not_applicable' ? 'ไม่เกี่ยวข้อง' : 'ยังไม่ได้ตรวจ' }}</p>
+            <p>ค่าที่วัดได้: {{ item.measuredValue || '-' }}</p>
+            <p>หมายเหตุ: {{ item.remarks || '-' }}</p>
+          </div>
+        }
+      </section>
+    }
+
     <section class="detail-card" aria-label="ไฟล์แนบ">
       <h2>ไฟล์แนบ</h2>
       @if (isLoadingAttachments) {

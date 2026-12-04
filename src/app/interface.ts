@@ -12,6 +12,7 @@ export type ServiceRecord = {
   endDate?: string | null;
   details: string;
   workLog: string;
+  pmChecklist?: PMChecklist | null;
   latitude?: number | null;
   longitude?: number | null;
   distanceMeters?: number | null;
@@ -19,6 +20,22 @@ export type ServiceRecord = {
   createdAt: string;
   completedAt?: string | null;
   updatedAt: string;
+};
+
+export type PMChecklistItem = {
+  id: string;
+  group: string;
+  title: string;
+  criteria: string;
+  status: '' | 'normal' | 'abnormal' | 'not_applicable';
+  measuredValue: string;
+  remarks: string;
+};
+
+export type PMChecklist = {
+  formCode: string;
+  formName: string;
+  items: PMChecklistItem[];
 };
 
 export type GpsCoordinates = { latitude: number; longitude: number };

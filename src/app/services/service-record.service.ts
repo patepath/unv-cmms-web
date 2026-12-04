@@ -54,7 +54,7 @@ export class ServiceRecordService {
       Pick<
         ServiceRecord,
         'assetId' | 'recordType' | 'serviceDate' | 'details' | 'workLog' | 'endDate' |
-        'isCompleted' | 'completedAt' | 'latitude' | 'longitude'
+        'isCompleted' | 'completedAt' | 'latitude' | 'longitude' | 'pmChecklist'
       >
     >,
   ): Observable<ServiceRecord> {

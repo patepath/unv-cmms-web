@@ -1,0 +1,46 @@
+.checklist {
+  background: #fff;
+  border: 1px solid #dce5df;
+  border-radius: 16px;
+  margin-bottom: 14px;
+  padding: 16px;
+}
+
+.checklist h3,
+.check-item h4 {
+  margin: 0 0 10px;
+}
+
+.checklist p {
+  color: #4b5a53;
+  font-size: 13px;
+}
+
+.check-item {
+  border-top: 1px solid #dce5df;
+  display: grid;
+  gap: 8px;
+  padding: 16px 0;
+}
+
+.check-item p {
+  margin: 0;
+}
+
+.check-item label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.check-item input,
+.check-item select,
+.check-item textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #c8d4cd;
+  border-radius: 8px;
+  font: inherit;
+}

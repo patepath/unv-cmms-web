@@ -42,6 +42,7 @@ export class WorkCompletion implements OnChanges {
   @Input() showSaveButton = true;
   @Input() showMachineStatus = true;
   @Input() captureWorkGps = false;
+  @Input() recordChanges: Parameters<ServiceRecordService['update']>[1] | null = null;
   @Output() readonly recordUpdated = new EventEmitter<ServiceRecord>();
   @Output() readonly workOrderUpdated = new EventEmitter<WorkOrder>();
   @Output() readonly savingChange = new EventEmitter<boolean>();
@@ -236,6 +237,7 @@ export class WorkCompletion implements OnChanges {
           assetId: job.assetId,
           recordType: job.recordType,
           serviceDate: job.serviceDate,
+          ...(this.recordChanges ?? {}),
           ...(changes?.kind === 'record' ? changes.draft : {}),
           workLog,
           ...(gps ?? {}),

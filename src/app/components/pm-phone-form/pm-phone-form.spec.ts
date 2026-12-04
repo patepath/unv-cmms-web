@@ -16,6 +16,7 @@ describe('PmPhoneForm', () => {
   let fixture: ComponentFixture<PmPhoneForm>;
   const currentUser = signal<User | null>(null);
   const refresh = vi.fn();
+  let categoryName = '';
   const originalGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
   const job = {
     id: 5,
@@ -38,6 +39,7 @@ describe('PmPhoneForm', () => {
   };
 
   beforeEach(async () => {
+    categoryName = '';
     currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
     refresh.mockReset();
     vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -61,7 +63,7 @@ describe('PmPhoneForm', () => {
           provide: AssetService,
           useValue: {
             getByEquipmentCode: () =>
-              of({ id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [] }),
+              of({ id: 1, equipment_code: 'A1', category: { name: categoryName }, brand: {}, buildings: [] }),
           },
         },
         { provide: ServiceRecordService, useValue: service },
@@ -101,6 +103,145 @@ describe('PmPhoneForm', () => {
     input.dispatchEvent(new Event('change'));
     fixture.detectChanges();
   }
+
+  it('saves and reloads the actual results for the matched machine', () => {
+    categoryName = 'เครื่องกำเนิดไฟฟ้า';
+    fixture.destroy();
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    const checklist = fixture.nativeElement.querySelector('app-pm-checklist') as HTMLElement;
+    expect(checklist.textContent).toContain('FO-BGM-MAN-07');
+    expect(checklist.textContent).toContain('สตาร์ทเครื่องกำเนิดไฟฟ้า 30 นาที');
+    const status = checklist.querySelector('select') as HTMLSelectElement;
+    const value = checklist.querySelector('input') as HTMLInputElement;
+    const remarks = checklist.querySelector('textarea') as HTMLTextAreaElement;
+    expect(status.value).toBe('');
+    expect(value.value).toBe('');
+    status.value = 'abnormal';
+    status.dispatchEvent(new Event('change'));
+    value.value = '1200 RPM';
+    value.dispatchEvent(new Event('input'));
+    remarks.value = 'ต้องตรวจซ่อม';
+    remarks.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    button('บันทึกการปฏิบัติงาน').click();
+    fixture.detectChanges();
+    const draft = service.update.mock.calls.at(-1)?.[1];
+    expect(draft.pmChecklist.formCode).toBe('FO-BGM-MAN-07');
+    expect(draft.pmChecklist.items[0]).toEqual(expect.objectContaining({
+      status: 'abnormal', measuredValue: '1200 RPM', remarks: 'ต้องตรวจซ่อม',
+    }));
+    expect(fixture.componentInstance['pmChecklist']?.hasUnsavedChanges()).toBe(false);
+    service.getByAssetIdAndType.mockReturnValue(of([{ ...job, pmChecklist: draft.pmChecklist }]));
+    fixture.destroy();
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement).value).toBe('abnormal');
+    expect((fixture.nativeElement.querySelector('app-pm-checklist input') as HTMLInputElement).value).toBe('1200 RPM');
+  });
+
+  it('does not guess a checklist for an ambiguous or conflicting category', () => {
+    for (const name of ['เครื่องสูบน้ำ', 'ระบบป้องกันฟ้าผ่า', 'ระบบดักไขมัน']) {
+      categoryName = name;
+      fixture.destroy();
+      fixture = TestBed.createComponent(PmPhoneForm);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-pm-checklist').textContent)
+        .toContain('ไม่มีแบบฟอร์มตรวจเช็คที่จับคู่');
+      expect(fixture.nativeElement.querySelector('app-pm-checklist select')).toBeNull();
+    }
+  });
+
+  it('selects distinct workbook forms only for exact equipment category names', () => {
+    for (const [name, code] of [
+      ['เครื่องสูบน้ำแบบจุ่ม', '05'],
+      ['ปั้มจุ่ม', '05'],
+      ['กังหันตีน้ำ', '06'],
+      ['เครื่องกำเนิดไฟฟ้า', '07'],
+      ['ระบบไฟฟ้า (MDB, EMDB, DB, EDB)', '09'],
+      ['ตู้ไฟฟ้า', '09'],
+      ['ระบบแจ้งเหตุเพลิงไหม้', '10'],
+      ['แจ้งเหตุเพลิงไหม้', '10'],
+      ['ปั้มส่งน้ำ', '11'],
+      ['เครื่องสูบน้ำเสริมแรงดัน', '12'],
+      ['เครื่องสูบน้ำระบายน้ำ (ไฟฟ้า)', '13'],
+      ['สูบน้ำระบบไฟฟ้า', '13'],
+      ['เครื่องสูบน้ำระบายน้ำ (เครื่องยนต์ดีเซล)', '14'],
+      ['สูบน้ำระบบเครื่องยนต์', '14'],
+      ['เครื่องสูบน้ำรดน้ำต้นไม้', '15'],
+      ['สปริงเกอร์', '15'],
+      ['เครื่องสูบน้ำดับเพลิง', '16'],
+      ['ดับเพลิงชะลอน้ำ', '16'],
+      ['เครื่องสูบน้ำรักษาแรงดัน', '17'],
+      ['เครื่องเติมอากาศ', '18'],
+    ]) {
+      categoryName = name;
+      fixture.destroy();
+      fixture = TestBed.createComponent(PmPhoneForm);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-pm-checklist').textContent)
+        .toContain(`FO-BGM-MAN-${code}`);
+    }
+  });
+
+  it('shows saved checklist results read-only after a job is closed', () => {
+    categoryName = 'เครื่องกำเนิดไฟฟ้า';
+    service.getByAssetIdAndType.mockReturnValue(of([{
+      ...job,
+      isCompleted: true,
+      pmChecklist: {
+        formCode: 'FO-BGM-MAN-07', formName: 'เครื่องกำเนิดไฟฟ้า',
+        items: [{ id: '1.1', group: 'ทั่วไป', title: 'ตรวจรอบ', criteria: '1500 RPM',
+          status: 'normal', measuredValue: '1500 RPM', remarks: '' }],
+      },
+    }]));
+    fixture.destroy();
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('app-pm-checklist input') as HTMLInputElement).value).toBe('1500 RPM');
+  });
+
+  it('keeps checklist results separate between jobs on the same machine', () => {
+    categoryName = 'เครื่องกำเนิดไฟฟ้า';
+    const second = { ...job, id: 6, details: 'งานที่สอง' };
+    service.getByAssetIdAndType.mockReturnValue(of([job, second]));
+    service.update.mockImplementation((id, draft) => of({ ...job, ...draft, id }));
+    fixture.destroy();
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.om-job') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const firstStatus = fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement;
+    firstStatus.value = 'abnormal';
+    firstStatus.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    completion()['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    button('บันทึกการปฏิบัติงาน').click();
+    fixture.detectChanges();
+    button('กลับไปรายการงาน PM').click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelectorAll('.om-job')[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('warns before discarding an unsaved checklist', () => {
+    categoryName = 'เครื่องกำเนิดไฟฟ้า';
+    fixture.destroy();
+    fixture = TestBed.createComponent(PmPhoneForm);
+    fixture.detectChanges();
+    const status = fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement;
+    status.value = 'normal';
+    status.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    vi.mocked(window.confirm).mockReturnValue(false);
+    const originalDate = (fixture.nativeElement.querySelector('#pm-selected-date') as HTMLInputElement).value;
+    chooseDate('2026-03-02');
+    expect((fixture.nativeElement.querySelector('#pm-selected-date') as HTMLInputElement).value).toBe(originalDate);
+    expect(fixture.nativeElement.querySelector('app-pm-checklist select').value).toBe('normal');
+  });
 
   it('captures current GPS when closing PM', () => {
     Object.defineProperty(navigator, 'geolocation', {

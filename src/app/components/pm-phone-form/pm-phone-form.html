@@ -93,8 +93,15 @@
         </div>
       </dl>
     </section>
+    <app-pm-checklist
+      [record]="job"
+      [categoryName]="asset()?.category?.name || ''"
+      [disabled]="isWorking()"
+      (checklistChange)="checklistChanges.set({ pmChecklist: $event })"
+    />
     <app-work-completion
       [record]="job"
+      [recordChanges]="checklistChanges()"
       [showGps]="true"
       [captureWorkGps]="true"
       [gpsAsset]="asset()"

@@ -79,6 +79,29 @@ describe('PmHistoryDetail', () => {
     return { params, service, assetService, workOrderService };
   }
 
+  it('displays saved PM checklist results and criteria in history', async () => {
+    const { service } = await setup();
+    service.getById.mockReturnValueOnce(of({
+      ...record,
+      pmChecklist: {
+        formCode: 'FO-BGM-MAN-07',
+        formName: 'เครื่องกำเนิดไฟฟ้า',
+        items: [{
+          id: '1.1', group: 'ทั่วไป', title: 'ตรวจรอบเครื่อง', criteria: '1500 RPM',
+          status: 'abnormal', measuredValue: '1200 RPM', remarks: 'ตรวจซ่อม',
+        }],
+      },
+    }));
+    const fixture = TestBed.createComponent(PmHistoryDetail);
+    fixture.detectChanges();
+    const result = fixture.nativeElement.querySelector('[aria-label="ผลการตรวจเช็ค PM"]');
+    expect(result.textContent).toContain('FO-BGM-MAN-07');
+    expect(result.textContent).toContain('1500 RPM');
+    expect(result.textContent).toContain('ผิดปกติ');
+    expect(result.textContent).toContain('1200 RPM');
+    expect(result.textContent).toContain('ตรวจซ่อม');
+  });
+
   it('loads OM and rejects a PM record at the OM URL', async () => {
     const { service, params } = await setup('OM');
     service.getById.mockReturnValueOnce(of({ ...record, recordType: 'OM' }));

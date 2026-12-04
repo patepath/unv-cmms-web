@@ -11,16 +11,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, map } from 'rxjs';
-import { Asset, equipmentGpsFromState, GpsCoordinates, ServiceRecord } from '../../interface';
+import { Asset, equipmentGpsFromState, GpsCoordinates, PMChecklist, ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { ServiceRecordService } from '../../services/service-record.service';
 import { WorkCompletion } from '../work-completion/work-completion';
 import { WorkGps } from '../work-gps/work-gps';
+import { PmChecklistComponent } from './pm-checklist';
 
 @Component({
   selector: 'app-pm-phone-form',
-  imports: [ReactiveFormsModule, WorkCompletion, WorkGps],
+  imports: [ReactiveFormsModule, WorkCompletion, WorkGps, PmChecklistComponent],
   templateUrl: './pm-phone-form.html',
   styleUrl: './pm-phone-form.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,11 +36,13 @@ export class PmPhoneForm {
   private readonly destroyRef = inject(DestroyRef);
   private pmJobRequest?: Subscription;
   @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
+  @ViewChild(PmChecklistComponent) private pmChecklist?: PmChecklistComponent;
 
   protected readonly asset = signal<Asset | null>(null);
   protected readonly selectedDate = signal(this.initialDate());
   protected readonly pmJobs = signal<ServiceRecord[]>([]);
   protected readonly selectedPMJob = signal<ServiceRecord | null>(null);
+  protected readonly checklistChanges = signal<{ pmChecklist: PMChecklist } | null>(null);
   protected readonly isLoading = signal(true);
   protected readonly isSaving = signal(false);
   protected readonly isWorking = signal(false);
@@ -124,6 +127,7 @@ export class PmPhoneForm {
   }
 
   protected cancel(): void {
+    if (!this.confirmDiscardWork()) return;
     const equipmentCode = this.asset()?.equipment_code;
     void this.router.navigate(equipmentCode ? ['/equipment', equipmentCode] : ['/equipment']);
   }
@@ -141,6 +145,7 @@ export class PmPhoneForm {
     this.pmJobRequest?.unsubscribe();
     this.pmJobs.set([]);
     this.selectedPMJob.set(null);
+    this.checklistChanges.set(null);
     this.noPMJob.set(false);
     this.pmJobCheckCompleted.set(false);
     this.errorMessage.set('');
@@ -154,17 +159,23 @@ export class PmPhoneForm {
   }
 
   protected showJobList(): void {
-    if (this.confirmDiscardWork()) this.selectedPMJob.set(null);
+    if (this.confirmDiscardWork()) {
+      this.selectedPMJob.set(null);
+      this.checklistChanges.set(null);
+    }
   }
 
   protected onRecordUpdated(record: ServiceRecord): void {
+    if (JSON.stringify(this.checklistChanges()?.pmChecklist) === JSON.stringify(record.pmChecklist)) {
+      this.checklistChanges.set(null);
+    }
     this.pmJobs.update((jobs) => jobs.map((job) => (job.id === record.id ? record : job)));
     this.selectedPMJob.set(record);
   }
 
   private confirmDiscardWork(): boolean {
     return (
-      !this.workCompletion?.hasUnsavedChanges() ||
+      (!this.workCompletion?.hasUnsavedChanges() && !this.pmChecklist?.hasUnsavedChanges()) ||
       confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')
     );
   }

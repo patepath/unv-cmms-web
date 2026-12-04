@@ -84,6 +84,18 @@ The OM phone page also defaults to today's local date and lists the selected
 equipment's OM jobs for the chosen date. New jobs default to that date, and
 changing the date prompts before discarding unsaved work or attachments.
 
+The PM phone page displays the inspection checklist for a scheduled PM job
+when the equipment category exactly matches a supported, unambiguous name in
+[pm-checklist.ts](./src/app/components/pm-phone-form/pm-checklist.ts). Other categories show a message instead of guessing a
+form. The workbook's FO-BGM-MAN-08 is excluded because its index and sheet
+describe different equipment. Each item starts unchecked; technicians can
+record its status, measured value and remarks, including partial inspections.
+Save them with the existing work completion button. The checklist and criteria
+are stored as a snapshot on the PM job and are visible in PM history; closed
+jobs cannot be edited. The workbook's example results are not prefilled.
+Back up the database and deploy the API update before the web app; API startup
+adds the nullable `pm_checklist` column to service records.
+
 On API startup, a one-time migration matches legacy `asset` values to a single,
 exact equipment code. The old database column is retained for unmatched or
 ambiguous values, which are reported in the API startup log and require manual
