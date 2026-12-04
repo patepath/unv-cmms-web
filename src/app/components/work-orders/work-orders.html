@@ -1,4 +1,5 @@
 <div class="operative-page">
+  @if (!isFormOpen() && !formPage) {
   <header class="calendar-toolbar">
     <div>
       <p class="page-kicker">Work orders</p>
@@ -25,7 +26,7 @@
           เดือน
         </button>
       </div>
-      <button type="button" class="primary-button" (click)="openForm()">+ เพิ่มใบสั่งงาน</button>
+      <button type="button" class="primary-button" (click)="openFormPage()">+ เพิ่มใบสั่งงาน</button>
     </div>
   </header>
 
@@ -58,7 +59,7 @@
                 [class.high]="order.priority === 'High' && order.status !== 'Completed'"
                 [class.completed]="order.status === 'Completed'"
                 [attr.title]="order.status === 'Completed' ? 'ปิดงานแล้ว' : null"
-                (click)="editOrder(order, $event)"
+                (click)="editOrderPage(order, $event)"
                 (dblclick)="$event.stopPropagation()"
               >
                 <span class="event-time">{{ order.time }}</span>
@@ -84,7 +85,7 @@
     } @else {
       <div class="selected-events">
         @for (order of selectedOrders(); track order.id) {
-          <article role="button" tabindex="0" (click)="editOrder(order)">
+          <article role="button" tabindex="0" (click)="editOrderPage(order)">
             <strong>{{ order.time }}</strong>
             <div>
               <h3>{{ order.title }}</h3>
@@ -113,24 +114,21 @@
       </div>
     }
   </section>
+  }
 
   @if (isFormOpen()) {
-    <div class="modal-backdrop" (click)="closeForm()">
       <section
-        class="event-dialog"
-        role="dialog"
-        aria-modal="true"
+        class="event-dialog form-page"
         aria-labelledby="event-title"
-        (click)="$event.stopPropagation()"
       >
         <div class="dialog-heading">
           <div>
             <p class="page-kicker">
               {{ editingOrderId() === null ? 'สร้างใบสั่งงาน' : editingOrderCompleted() ? 'ปิดงานแล้ว' : 'แก้ไขใบสั่งงาน' }}
             </p>
-            <h2 id="event-title">
+            <h1 id="event-title">
               {{ editingOrderId() === null ? 'เพิ่ม Work Order' : editingOrderCompleted() ? 'ข้อมูล Work Order' : 'แก้ไข Work Order' }}
-            </h2>
+            </h1>
           </div>
           <button type="button" class="close-button" aria-label="ปิด" [disabled]="isSaving() || isWorking()" (click)="closeForm()">
             ×
@@ -180,7 +178,15 @@
 
         @if (editingOrder(); as order) {
           <fieldset class="work-completion-section" [disabled]="isSaving() || editingOrderUpdating()">
-            <h3>การปฏิบัติงานและไฟล์แนบ</h3>
+            <h3>
+              การปฏิบัติงานและไฟล์แนบ
+              <span class="status-badge" [class.completed]="order.status === 'Completed'">
+                {{ order.status === 'Completed' ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+              </span>
+            </h3>
+            @if (order.status === 'Completed') {
+              <p class="lock-notice">งานนี้ปิดแล้ว ไม่สามารถแก้ไขข้อมูลหรือไฟล์แนบได้</p>
+            }
             <app-work-completion
               [record]="order"
               [showSaveButton]="false"
@@ -273,7 +279,11 @@
             }
         </div>
       </section>
-    </div>
+  } @else if (formPage && !isLoading()) {
+    @if (errorMessage()) {
+      <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+    }
+    <button type="button" class="secondary-button" (click)="closeForm()">กลับไปปฏิทิน Work Order</button>
   }
 
   @if (isLoading()) {

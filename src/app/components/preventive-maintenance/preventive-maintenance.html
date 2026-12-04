@@ -1,4 +1,5 @@
 <div class="operative-page">
+  @if (!isFormOpen() && !formPage) {
   <header class="calendar-toolbar">
     <div>
       <p class="page-kicker">Preventive maintenance</p>
@@ -25,7 +26,7 @@
           เดือน
         </button>
       </div>
-      <button type="button" class="primary-button" (click)="openForm()">+ เพิ่ม PM</button>
+      <button type="button" class="primary-button" (click)="openFormPage()">+ เพิ่ม PM</button>
     </div>
   </header>
 
@@ -60,7 +61,7 @@
                 class="calendar-event"
                 [class.completed]="record.isCompleted"
                 [attr.title]="record.isCompleted ? 'ปิดงานแล้ว' : null"
-                (click)="editRecord(record, $event)"
+                (click)="editRecordPage(record, $event)"
                 (dblclick)="$event.stopPropagation()"
               >
                 <span class="event-time">{{ timeLabel(record) }}</span>
@@ -86,7 +87,7 @@
     } @else {
       <div class="selected-events">
         @for (record of selectedRecords(); track record.id) {
-          <article role="button" tabindex="0" (click)="editRecord(record)">
+          <article role="button" tabindex="0" (click)="editRecordPage(record)">
             <strong>{{ timeLabel(record) }}</strong>
             <div>
               <h3>
@@ -106,24 +107,21 @@
       </div>
     }
   </section>
+  }
 
   @if (isFormOpen()) {
-    <div class="modal-backdrop" (click)="closeForm()">
       <section
-        class="event-dialog"
-        role="dialog"
-        aria-modal="true"
+        class="event-dialog form-page"
         aria-labelledby="event-title"
-        (click)="$event.stopPropagation()"
       >
         <div class="dialog-heading">
           <div>
             <p class="page-kicker">
               {{ editingRecordId() === null ? 'สร้างงานใหม่' : 'แก้ไขงานเดิม' }}
             </p>
-            <h2 id="event-title">
+            <h1 id="event-title">
               {{ editingRecordId() === null ? 'เพิ่มงาน PM' : 'แก้ไขงาน PM' }}
-            </h2>
+            </h1>
           </div>
           <button type="button" class="close-button" aria-label="ปิด" [disabled]="isSaving() || isWorking()" (click)="closeForm()">
             ×
@@ -191,6 +189,21 @@
 
         @if (editingRecord(); as record) {
           <small class="field-hint">รายละเอียดตอนสร้างงานแก้ไขไม่ได้</small>
+          @if (record.pmChecklist || assetMap().has(record.assetId)) {
+            <app-pm-checklist
+              [record]="record"
+              [categoryName]="assetMap().get(record.assetId)?.category?.name || ''"
+              [disabled]="isSaving() || isWorking() || editingRecordClosing()"
+              saveButtonLabel="บันทึกการแก้ไข"
+              (checklistChange)="checklistChanges.set({ pmChecklist: $event })"
+            />
+          } @else if (assetsLoading()) {
+            <p role="status">กำลังโหลดข้อมูลเครื่องจักรสำหรับรายการตรวจเช็ค...</p>
+          } @else if (assetsLoadFailed()) {
+            <p role="alert">ไม่สามารถโหลดข้อมูลเครื่องจักรสำหรับรายการตรวจเช็คได้</p>
+          } @else {
+            <p role="alert">ไม่พบเครื่องจักรสำหรับรายการตรวจเช็ค</p>
+          }
           <fieldset class="work-completion-section" [disabled]="isSaving() || editingRecordClosing()">
             <h3>
               การปฏิบัติงานและไฟล์แนบ
@@ -209,7 +222,7 @@
             />
           </fieldset>
         } @else {
-          <p class="work-completion-hint">บันทึกงาน PM ก่อนเพื่อเพิ่มรายละเอียดการปฏิบัติงานและไฟล์แนบ</p>
+          <p class="work-completion-hint">บันทึกงาน PM ก่อนเพื่อเพิ่มรายการตรวจเช็ค รายละเอียดการปฏิบัติงานและไฟล์แนบ</p>
         }
 
         @if (errorMessage()) {
@@ -240,7 +253,11 @@
           }
         </div>
       </section>
-    </div>
+  } @else if (formPage && !isLoading()) {
+    @if (errorMessage()) {
+      <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+    }
+    <button type="button" class="secondary-button" (click)="closeForm()">กลับไปปฏิทิน PM</button>
   }
 
   @if (isLoading()) {

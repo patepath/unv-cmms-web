@@ -1,29 +1,5 @@
 @import '../operative-maintenance/operative-maintenance.css';
 
-.status-badge {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: #fff1e8;
-  color: #b33a0b;
-  font-size: 12px;
-  font-weight: 700;
-  vertical-align: middle;
-}
-
-.status-badge.completed {
-  background: #e4f6ec;
-  color: #1d7a46;
-}
-
-.lock-notice {
-  margin: 0 0 12px;
-  color: #8a4b00;
-  font-size: 13px;
-  font-weight: 700;
-}
-
 .field-hint {
   display: block;
   margin-top: 8px;

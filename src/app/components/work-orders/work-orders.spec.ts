@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AssetService } from '../../services/asset.service';
@@ -54,6 +55,7 @@ describe('WorkOrders completed records', () => {
     await TestBed.configureTestingModule({
       imports: [WorkOrders],
       providers: [
+        provideRouter([]),
         { provide: WorkOrderService, useValue: {
           get: () => of([order]), create, update, getAttachments, uploadAttachments, getTechnicians,
           getAttachmentDownloadUrl: (id: number) => `/attachment/${id}`,
@@ -454,7 +456,7 @@ describe('WorkOrders completed records', () => {
       ...active, status: 'Completed', scheduledDate: '2026-01-01T00:00:00Z',
     }));
     fixture.detectChanges();
-    (fixture.nativeElement.querySelector('.calendar-event') as HTMLElement).click();
+    fixture.componentInstance['editOrder'](active);
     fixture.detectChanges();
     const close = Array.from(
       fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>,

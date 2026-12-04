@@ -2,13 +2,16 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ViewChild,
   computed,
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { Asset, ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
@@ -37,15 +40,22 @@ type CalendarDay = {
 export class OperativeMaintenance {
   private readonly formBuilder = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly assetService = inject(AssetService);
   private readonly serviceRecordService = inject(ServiceRecordService);
   protected readonly auth = inject(AuthService);
   protected readonly closer = inject(ServiceRecordClosure);
   @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
   private formVersion = 0;
+  private skipLeaveConfirmation = false;
+  private recordRequest?: Subscription;
+  protected readonly formPage = this.route.snapshot.data?.['formPage'] === true;
 
   protected readonly weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
-  protected readonly view = signal<CalendarView>('month');
+  protected readonly view = signal<CalendarView>(
+    this.route.snapshot.queryParamMap.get('view') === 'week' ? 'week' : 'month',
+  );
   protected readonly visibleDate = signal(new Date());
   protected readonly selectedDate = signal(this.dateKey(new Date()));
   protected readonly assets = signal<Asset[]>([]);
@@ -113,12 +123,20 @@ export class OperativeMaintenance {
   });
 
   constructor() {
-    this.loadAssets();
-    this.loadRecords();
-    const equipmentCode = this.route.snapshot.queryParamMap.get('equipmentCode');
-    if (equipmentCode) {
-      this.openFormForEquipment(equipmentCode);
+    const date = this.route.snapshot.queryParamMap.get('date');
+    if (date && this.validDateKey(date)) {
+      this.selectedDate.set(date);
+      this.visibleDate.set(this.parseDateKey(date));
     }
+    if (this.formPage) {
+      this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+        this.view.set(params.get('view') === 'week' ? 'week' : 'month');
+        const id = params.get('id');
+        if (id !== null && String(this.editingRecordId()) === id && this.isFormOpen()) return;
+        this.loadForm();
+      });
+    } else this.loadRecords();
+    this.loadAssets();
   }
 
   protected setView(view: CalendarView): void {
@@ -147,7 +165,21 @@ export class OperativeMaintenance {
   protected createForDay(day: CalendarDay): void {
     this.selectedDate.set(day.key);
     this.visibleDate.set(day.date);
-    this.openForm(day.key);
+    this.openFormPage(day.key);
+  }
+
+  protected openFormPage(date = this.selectedDate()): void {
+    void this.router.navigate(['/admin/om-form'], {
+      queryParams: { date, view: this.view() },
+    });
+  }
+
+  protected editRecordPage(record: ServiceRecord, event?: Event): void {
+    event?.stopPropagation();
+    if (this.closer.pendingIds().has(record.id)) return;
+    void this.router.navigate(['/admin/om-form'], {
+      queryParams: { id: record.id, date: this.dateKey(new Date(record.serviceDate)), view: this.view() },
+    });
   }
 
   protected editRecord(record: ServiceRecord, event?: Event): void {
@@ -192,6 +224,10 @@ export class OperativeMaintenance {
 
   protected closeForm(): void {
     if (this.isSaving() || this.isWorking()) return;
+    if (this.formPage) {
+      this.navigateToCalendar();
+      return;
+    }
     if (
       this.workCompletion?.hasUnsavedChanges() &&
       !confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')
@@ -203,9 +239,32 @@ export class OperativeMaintenance {
 
   private dismissForm(): void {
     this.formVersion++;
+    if (this.formPage) {
+      this.navigateToCalendar(true);
+      return;
+    }
     this.isFormOpen.set(false);
     this.editingRecordId.set(null);
     this.editingRecordCompleted.set(false);
+  }
+
+  public canDeactivate(): boolean {
+    if (this.isSaving() || this.isWorking() || this.editingRecordClosing()) return false;
+    if (this.skipLeaveConfirmation) {
+      this.skipLeaveConfirmation = false;
+      return true;
+    }
+    if (this.workCompletion?.hasUnsavedChanges()) {
+      return confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?');
+    }
+    return !this.eventForm.dirty || confirm('ข้อมูลงาน OM ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?');
+  }
+
+  private navigateToCalendar(skipConfirmation = false): void {
+    this.skipLeaveConfirmation = skipConfirmation;
+    void this.router.navigate(['/admin/operative-maintenance'], {
+      queryParams: { date: this.selectedDate(), view: this.view() },
+    });
   }
 
   protected saveEvent(): void {
@@ -259,6 +318,12 @@ export class OperativeMaintenance {
         this.isSaving.set(false);
         if (editingId === null) {
           this.editRecord(record);
+          if (this.formPage) {
+            void this.router.navigate(['/admin/om-form'], {
+              queryParams: { id: record.id, date: value.date, view: this.view() },
+              replaceUrl: true,
+            });
+          }
         } else {
           this.dismissForm();
         }
@@ -348,6 +413,53 @@ export class OperativeMaintenance {
     return new Date(year, month - 1, day);
   }
 
+  private validDateKey(value: string): boolean {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) && this.dateKey(this.parseDateKey(value)) === value;
+  }
+
+  private loadForm(): void {
+    this.recordRequest?.unsubscribe();
+    this.isFormOpen.set(false);
+    this.editingRecordId.set(null);
+    this.records.set([]);
+    this.errorMessage.set('');
+    const date = this.route.snapshot.queryParamMap.get('date');
+    if (date && this.validDateKey(date)) {
+      this.selectedDate.set(date);
+      this.visibleDate.set(this.parseDateKey(date));
+    }
+    const rawId = this.route.snapshot.queryParamMap.get('id');
+    if (rawId === null) {
+      this.openForm();
+      this.openFormForEquipment(this.route.snapshot.queryParamMap.get('equipmentCode') ?? '');
+      this.isLoading.set(false);
+      return;
+    }
+    const id = Number(rawId);
+    if (!/^\d+$/.test(rawId) || !Number.isSafeInteger(id) || id <= 0) {
+      this.errorMessage.set('รหัสงาน OM ไม่ถูกต้อง');
+      this.isLoading.set(false);
+      return;
+    }
+    this.isLoading.set(true);
+    this.recordRequest = this.serviceRecordService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (record) => {
+        if (record.recordType !== 'OM') {
+          this.errorMessage.set('ไม่พบงาน OM');
+        } else {
+          this.records.set([record]);
+          this.editRecord(record);
+        }
+        this.isLoading.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage.set(error.status === 404 ? 'ไม่พบงาน OM' :
+          (error.error?.error ?? 'ไม่สามารถโหลดงาน OM ได้'));
+        this.isLoading.set(false);
+      },
+    });
+  }
+
   private loadAssets(): void {
     this.assetService.retrieveAssets().subscribe({
       next: (assets) => {
@@ -366,8 +478,15 @@ export class OperativeMaintenance {
     }
     const asset = this.assets().find((item) => item.equipment_code === equipmentCode);
     if (asset) {
-      this.eventForm.patchValue({ assetId: asset.id });
-      this.isFormOpen.set(true);
+      if (this.formPage) {
+        if (this.route.snapshot.queryParamMap.get('id') === null) {
+          this.eventForm.patchValue({ assetId: asset.id });
+        }
+      } else {
+        void this.router.navigate(['/admin/om-form'], {
+          queryParams: { equipmentCode, date: this.selectedDate(), view: this.view() },
+        });
+      }
     }
   }
 
@@ -378,7 +497,7 @@ export class OperativeMaintenance {
       next: (records) => {
         this.records.set([...records].sort((a, b) => a.serviceDate.localeCompare(b.serviceDate)));
         const nearestRecord = this.nearestRecord(records);
-        if (nearestRecord) {
+        if (nearestRecord && !this.validDateKey(this.route.snapshot.queryParamMap.get('date') ?? '')) {
           const date = new Date(nearestRecord.serviceDate);
           this.visibleDate.set(date);
           this.selectedDate.set(this.dateKey(date));

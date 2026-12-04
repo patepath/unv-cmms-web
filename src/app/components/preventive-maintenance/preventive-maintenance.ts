@@ -1,14 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ViewChild, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
-import { Asset, ServiceRecord } from '../../interface';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Asset, PMChecklist, ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { ServiceRecordClosure } from '../../services/service-record-closure.service';
 import { ServiceRecordService } from '../../services/service-record.service';
-import { map } from 'rxjs';
+import { Subscription, map } from 'rxjs';
 import { WorkCompletion } from '../work-completion/work-completion';
+import { PmChecklistComponent } from '../pm-phone-form/pm-checklist';
 
 type CalendarView = 'week' | 'month';
 type CalendarDay = {
@@ -21,7 +23,7 @@ type CalendarDay = {
 
 @Component({
   selector: 'app-preventive-maintenance',
-  imports: [ReactiveFormsModule, WorkCompletion],
+  imports: [ReactiveFormsModule, WorkCompletion, PmChecklistComponent],
   providers: [ServiceRecordClosure],
   templateUrl: './preventive-maintenance.html',
   styleUrl: './preventive-maintenance.css',
@@ -30,18 +32,28 @@ type CalendarDay = {
 export class PreventiveMaintenance {
   private readonly formBuilder = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly assetService = inject(AssetService);
   private readonly serviceRecordService = inject(ServiceRecordService);
   protected readonly auth = inject(AuthService);
   protected readonly closer = inject(ServiceRecordClosure);
   @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
+  @ViewChild(PmChecklistComponent) private pmChecklist?: PmChecklistComponent;
   private formVersion = 0;
+  private skipLeaveConfirmation = false;
+  private recordRequest?: Subscription;
+  protected readonly formPage = this.route.snapshot.data?.['formPage'] === true;
 
   protected readonly weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
-  protected readonly view = signal<CalendarView>('month');
+  protected readonly view = signal<CalendarView>(
+    this.route.snapshot.queryParamMap.get('view') === 'week' ? 'week' : 'month',
+  );
   protected readonly visibleDate = signal(new Date());
   protected readonly selectedDate = signal(this.dateKey(new Date()));
   protected readonly assets = signal<Asset[]>([]);
+  protected readonly assetsLoading = signal(true);
+  protected readonly assetsLoadFailed = signal(false);
   protected readonly records = signal<ServiceRecord[]>([]);
   protected readonly isFormOpen = signal(false);
   protected readonly isLoading = signal(true);
@@ -49,6 +61,7 @@ export class PreventiveMaintenance {
   protected readonly isWorking = signal(false);
   protected readonly errorMessage = signal('');
   protected readonly editingRecordId = signal<number | null>(null);
+  protected readonly checklistChanges = signal<{ pmChecklist: PMChecklist } | null>(null);
 
   protected readonly planForm = this.formBuilder.nonNullable.group({
     assetId: [0, Validators.min(1)],
@@ -106,8 +119,20 @@ export class PreventiveMaintenance {
   });
 
   constructor() {
+    const date = this.route.snapshot.queryParamMap.get('date');
+    if (date && this.validDateKey(date)) {
+      this.selectedDate.set(date);
+      this.visibleDate.set(this.parseDateKey(date));
+    }
+    if (this.formPage) {
+      this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+        this.view.set(this.route.snapshot.queryParamMap.get('view') === 'week' ? 'week' : 'month');
+        const id = this.route.snapshot.queryParamMap.get('id');
+        if (id !== null && String(this.editingRecordId()) === id && this.isFormOpen()) return;
+        this.loadForm();
+      });
+    } else this.loadRecords();
     this.loadAssets();
-    this.loadRecords();
   }
 
   protected setView(view: CalendarView): void {
@@ -136,13 +161,28 @@ export class PreventiveMaintenance {
   protected createForDay(day: CalendarDay): void {
     this.selectedDate.set(day.key);
     this.visibleDate.set(day.date);
-    this.openForm(day.key);
+    this.openFormPage(day.key);
+  }
+
+  protected openFormPage(date = this.selectedDate()): void {
+    void this.router.navigate(['/admin/pm-form'], {
+      queryParams: { date, view: this.view() },
+    });
+  }
+
+  protected editRecordPage(record: ServiceRecord, event?: Event): void {
+    event?.stopPropagation();
+    if (this.closer.pendingIds().has(record.id)) return;
+    void this.router.navigate(['/admin/pm-form'], {
+      queryParams: { id: record.id, date: this.dateKey(new Date(record.serviceDate)), view: this.view() },
+    });
   }
 
   protected editRecord(record: ServiceRecord, event?: Event): void {
     event?.stopPropagation();
     if (this.closer.pendingIds().has(record.id)) return;
     this.formVersion++;
+    this.checklistChanges.set(null);
     this.closer.error.set('');
     const date = new Date(record.serviceDate);
     this.editingRecordId.set(record.id);
@@ -162,6 +202,7 @@ export class PreventiveMaintenance {
 
   protected openForm(date = this.selectedDate()): void {
     this.formVersion++;
+    this.checklistChanges.set(null);
     this.closer.error.set('');
     this.editingRecordId.set(null);
     this.planForm.patchValue({
@@ -179,15 +220,44 @@ export class PreventiveMaintenance {
 
   protected closeForm(): void {
     if (this.isSaving() || this.isWorking()) return;
-    if (
-      this.workCompletion?.hasUnsavedChanges() &&
-      !confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')
-    ) return;
+    if (this.formPage) {
+      this.navigateToCalendar();
+      return;
+    }
+    if (!this.confirmDiscardWork()) return;
     this.dismissForm();
+  }
+
+  public canDeactivate(): boolean {
+    if (this.isSaving() || this.isWorking() || this.editingRecordClosing()) return false;
+    if (this.skipLeaveConfirmation) {
+      this.skipLeaveConfirmation = false;
+      return true;
+    }
+    return this.confirmDiscardWork();
+  }
+
+  private confirmDiscardWork(): boolean {
+    if (this.workCompletion?.hasUnsavedChanges() || this.pmChecklist?.hasUnsavedChanges()) {
+      return confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?');
+    }
+    if (this.planForm.dirty && !confirm('ข้อมูลแผนงานที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')) return false;
+    return true;
+  }
+
+  private navigateToCalendar(skipConfirmation = false): void {
+    this.skipLeaveConfirmation = skipConfirmation;
+    void this.router.navigate(['/admin/preventive-maintenance'], {
+      queryParams: { date: this.selectedDate(), view: this.view() },
+    });
   }
 
   private dismissForm(): void {
     this.formVersion++;
+    if (this.formPage) {
+      this.navigateToCalendar(true);
+      return;
+    }
     this.isFormOpen.set(false);
     this.editingRecordId.set(null);
   }
@@ -201,6 +271,14 @@ export class PreventiveMaintenance {
       return;
     }
     const value = this.planForm.getRawValue();
+    const editingRecord = this.editingRecord();
+    if (
+      editingRecord && value.assetId !== editingRecord.assetId &&
+      (editingRecord.pmChecklist || this.checklistChanges())
+    ) {
+      this.errorMessage.set('ไม่สามารถเปลี่ยนเครื่องจักรขณะมีผลตรวจเช็คได้ กรุณาใช้เครื่องเดิมหรือยกเลิกการแก้ไข');
+      return;
+    }
     if (
       this.editingRecordId() === null &&
       value.repeatInterval !== 'none' &&
@@ -215,6 +293,7 @@ export class PreventiveMaintenance {
       recordType: 'PM' as const,
       serviceDate: this.toISOString(value.date, value.time),
       details: value.details.trim(),
+      ...(this.checklistChanges() ?? {}),
     };
     const editingId = this.editingRecordId();
     if (editingId !== null && this.workCompletion?.hasUnsavedChanges()) {
@@ -250,6 +329,12 @@ export class PreventiveMaintenance {
         this.isSaving.set(false);
         if (editingId === null && value.repeatInterval === 'none' && createdRecords.length === 1) {
           this.editRecord(createdRecords[0]);
+          if (this.formPage) {
+            void this.router.navigate(['/admin/pm-form'], {
+              queryParams: { id: createdRecords[0].id, date: value.date, view: this.view() },
+              replaceUrl: true,
+            });
+          }
         } else {
           this.dismissForm();
         }
@@ -266,7 +351,8 @@ export class PreventiveMaintenance {
     if (this.isSaving() || this.isWorking()) return;
     const formVersion = this.formVersion;
     const hasUnsavedChanges =
-      fromForm && (this.planForm.dirty || !!this.workCompletion?.hasUnsavedChanges());
+      fromForm && (this.planForm.dirty || !!this.workCompletion?.hasUnsavedChanges() ||
+        !!this.pmChecklist?.hasUnsavedChanges());
     this.closer.close(record, hasUnsavedChanges, (updated) => {
       this.records.update((records) =>
         records.map((current) => (current.id === updated.id ? updated : current)),
@@ -276,6 +362,9 @@ export class PreventiveMaintenance {
   }
 
   protected onRecordUpdated(record: ServiceRecord): void {
+    if (JSON.stringify(this.checklistChanges()?.pmChecklist) === JSON.stringify(record.pmChecklist)) {
+      this.checklistChanges.set(null);
+    }
     this.records.update((records) =>
       records.map((current) => (current.id === record.id ? record : current)),
     );
@@ -344,19 +433,79 @@ export class PreventiveMaintenance {
     return new Date(year, month - 1, day);
   }
 
+  private validDateKey(value: string): boolean {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) && this.dateKey(this.parseDateKey(value)) === value;
+  }
+
+  private loadForm(): void {
+    this.recordRequest?.unsubscribe();
+    this.isFormOpen.set(false);
+    this.editingRecordId.set(null);
+    this.records.set([]);
+    this.errorMessage.set('');
+    const date = this.route.snapshot.queryParamMap.get('date');
+    if (date && this.validDateKey(date)) {
+      this.selectedDate.set(date);
+      this.visibleDate.set(this.parseDateKey(date));
+    }
+    const rawId = this.route.snapshot.queryParamMap.get('id');
+    if (rawId === null) {
+      this.openForm();
+      const equipmentCode = this.route.snapshot.queryParamMap.get('equipmentCode');
+      const asset = this.assets().find((item) => item.equipment_code === equipmentCode);
+      if (asset) this.planForm.patchValue({ assetId: asset.id });
+      this.isLoading.set(false);
+      return;
+    }
+    const id = Number(rawId);
+    if (!/^\d+$/.test(rawId) || !Number.isSafeInteger(id) || id <= 0) {
+      this.errorMessage.set('รหัสงาน PM ไม่ถูกต้อง');
+      this.isLoading.set(false);
+      return;
+    }
+    this.isLoading.set(true);
+    this.recordRequest = this.serviceRecordService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (record) => {
+        if (record.recordType !== 'PM') {
+          this.errorMessage.set('ไม่พบงาน PM');
+        } else {
+          this.records.set([record]);
+          this.editRecord(record);
+        }
+        this.isLoading.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage.set(error.status === 404 ? 'ไม่พบงาน PM' :
+          (error.error?.error ?? 'ไม่สามารถโหลดงาน PM ได้'));
+        this.isLoading.set(false);
+      },
+    });
+  }
+
   private loadAssets(): void {
     this.assetService.retrieveAssets().subscribe({
       next: (assets) => {
         this.assets.set(assets);
+        this.assetsLoading.set(false);
         const equipmentCode = this.route.snapshot.queryParamMap.get('equipmentCode');
         const asset = assets.find((item) => item.equipment_code === equipmentCode);
         if (asset) {
-          this.planForm.patchValue({ assetId: asset.id });
-          this.isFormOpen.set(true);
+          if (this.formPage) {
+            if (this.route.snapshot.queryParamMap.get('id') === null) {
+              this.planForm.patchValue({ assetId: asset.id });
+            }
+          } else {
+            void this.router.navigate(['/admin/pm-form'], {
+              queryParams: { equipmentCode, date: this.selectedDate(), view: this.view() },
+            });
+          }
         }
       },
-      error: (error: HttpErrorResponse) =>
-        this.errorMessage.set(error.error?.error ?? 'ไม่สามารถโหลดข้อมูลเครื่องจักรได้'),
+      error: (error: HttpErrorResponse) => {
+        this.assetsLoading.set(false);
+        this.assetsLoadFailed.set(true);
+        this.errorMessage.set(error.error?.error ?? 'ไม่สามารถโหลดข้อมูลเครื่องจักรได้');
+      },
     });
   }
 
@@ -369,7 +518,7 @@ export class PreventiveMaintenance {
         this.records.set([...records].sort((a, b) => a.serviceDate.localeCompare(b.serviceDate)));
         const nearestRecord = this.nearestRecord(records);
 
-        if (nearestRecord) {
+        if (nearestRecord && !this.validDateKey(this.route.snapshot.queryParamMap.get('date') ?? '')) {
           const date = new Date(nearestRecord.serviceDate);
           this.visibleDate.set(date);
           this.selectedDate.set(this.dateKey(date));

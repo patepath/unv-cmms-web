@@ -10,6 +10,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { Asset } from '../../interface';
 import { AssetService } from '../../services/asset.service';
@@ -39,6 +40,8 @@ export class WorkOrders {
   protected readonly auth = inject(AuthService);
   private readonly assetService = inject(AssetService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly today = new Date();
   @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
   private assetRequest?: Subscription;
@@ -46,12 +49,17 @@ export class WorkOrders {
   private originalAssetId: number | null = null;
   protected originalAssignee = 'Unassigned';
   private formVersion = 0;
+  private skipLeaveConfirmation = false;
+  private orderRequest?: Subscription;
+  protected readonly formPage = this.route.snapshot.data?.['formPage'] === true;
 
   protected readonly weekdays = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   protected readonly technicians = signal<WorkOrderTechnician[]>([]);
   protected readonly isLoadingTechnicians = signal(false);
   protected readonly techniciansError = signal('');
-  protected readonly view = signal<CalendarView>('month');
+  protected readonly view = signal<CalendarView>(
+    this.route.snapshot.queryParamMap.get('view') === 'week' ? 'week' : 'month',
+  );
   protected readonly visibleDate = signal(new Date());
   protected readonly selectedDate = signal(this.dateKey(new Date()));
   protected readonly isFormOpen = signal(false);
@@ -116,7 +124,19 @@ export class WorkOrders {
   });
 
   constructor() {
-    this.loadWorkOrders();
+    const date = this.route.snapshot.queryParamMap.get('date');
+    if (date && this.validDateKey(date)) {
+      this.selectedDate.set(date);
+      this.visibleDate.set(this.parseDateKey(date));
+    }
+    if (this.formPage) {
+      this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+        this.view.set(params.get('view') === 'week' ? 'week' : 'month');
+        const id = params.get('id');
+        if (id !== null && String(this.editingOrderId()) === id && this.isFormOpen()) return;
+        this.loadForm();
+      });
+    } else this.loadWorkOrders();
   }
 
   protected setView(view: CalendarView): void {
@@ -144,7 +164,21 @@ export class WorkOrders {
   protected createForDay(day: CalendarDay): void {
     this.selectedDate.set(day.key);
     this.visibleDate.set(day.date);
-    this.openForm(day.key);
+    this.openFormPage(day.key);
+  }
+
+  protected openFormPage(date = this.selectedDate()): void {
+    void this.router.navigate(['/admin/work-order-form'], {
+      queryParams: { date, view: this.view() },
+    });
+  }
+
+  protected editOrderPage(order: WorkOrder, event?: Event): void {
+    event?.stopPropagation();
+    if (this.updatingOrderIds().has(order.id)) return;
+    void this.router.navigate(['/admin/work-order-form'], {
+      queryParams: { id: order.id, date: order.scheduledDate, view: this.view() },
+    });
   }
 
   protected editOrder(order: WorkOrder, event?: Event): void {
@@ -196,6 +230,10 @@ export class WorkOrders {
 
   protected closeForm(): void {
     if (this.isSaving() || this.isWorking()) return;
+    if (this.formPage) {
+      this.navigateToCalendar();
+      return;
+    }
     if (
       this.workCompletion?.hasUnsavedChanges() &&
       !confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?')
@@ -205,11 +243,34 @@ export class WorkOrders {
 
   private dismissForm(): void {
     this.formVersion++;
+    if (this.formPage) {
+      this.navigateToCalendar(true);
+      return;
+    }
     this.assetRequest?.unsubscribe();
     this.technicianRequest?.unsubscribe();
     this.isFormOpen.set(false);
     this.editingOrderId.set(null);
     this.editingOrderCompleted.set(false);
+  }
+
+  public canDeactivate(): boolean {
+    if (this.isSaving() || this.isWorking() || this.editingOrderUpdating()) return false;
+    if (this.skipLeaveConfirmation) {
+      this.skipLeaveConfirmation = false;
+      return true;
+    }
+    if (this.workCompletion?.hasUnsavedChanges()) {
+      return confirm('ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?');
+    }
+    return !this.requestForm.dirty || confirm('ข้อมูลใบสั่งงานที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?');
+  }
+
+  private navigateToCalendar(skipConfirmation = false): void {
+    this.skipLeaveConfirmation = skipConfirmation;
+    void this.router.navigate(['/admin/work-orders'], {
+      queryParams: { date: this.selectedDate(), view: this.view() },
+    });
   }
 
   protected createWorkOrder(): void {
@@ -269,7 +330,15 @@ export class WorkOrders {
         this.selectedDate.set(value.date);
         this.visibleDate.set(this.parseDateKey(value.date));
         this.isSaving.set(false);
-        if (editingId === null) this.editOrder(this.normalizeWorkOrder(workOrder));
+        if (editingId === null) {
+          this.editOrder(this.normalizeWorkOrder(workOrder));
+          if (this.formPage) {
+            void this.router.navigate(['/admin/work-order-form'], {
+              queryParams: { id: workOrder.id, date: value.date, view: this.view() },
+              replaceUrl: true,
+            });
+          }
+        }
         else this.dismissForm();
       },
       error: (error: HttpErrorResponse) => {
@@ -439,7 +508,7 @@ export class WorkOrders {
         const normalizedOrders = workOrders.map((workOrder) => this.normalizeWorkOrder(workOrder));
         this.workOrders.set(normalizedOrders);
         const nearestOrder = this.nearestWorkOrder(normalizedOrders);
-        if (nearestOrder) {
+        if (nearestOrder && !this.validDateKey(this.route.snapshot.queryParamMap.get('date') ?? '')) {
           const date = this.parseDateKey(nearestOrder.scheduledDate);
           this.visibleDate.set(date);
           this.selectedDate.set(nearestOrder.scheduledDate);
@@ -461,6 +530,49 @@ export class WorkOrders {
 
   private normalizeWorkOrder(workOrder: WorkOrder): WorkOrder {
     return { ...workOrder, scheduledDate: workOrder.scheduledDate.slice(0, 10) };
+  }
+
+  private validDateKey(value: string): boolean {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) && this.dateKey(this.parseDateKey(value)) === value;
+  }
+
+  private loadForm(): void {
+    this.orderRequest?.unsubscribe();
+    this.isFormOpen.set(false);
+    this.editingOrderId.set(null);
+    this.workOrders.set([]);
+    this.errorMessage.set('');
+    const date = this.route.snapshot.queryParamMap.get('date');
+    if (date && this.validDateKey(date)) {
+      this.selectedDate.set(date);
+      this.visibleDate.set(this.parseDateKey(date));
+    }
+    const rawId = this.route.snapshot.queryParamMap.get('id');
+    if (rawId === null) {
+      this.openForm();
+      this.isLoading.set(false);
+      return;
+    }
+    const id = Number(rawId);
+    if (!/^\d+$/.test(rawId) || !Number.isSafeInteger(id) || id <= 0) {
+      this.errorMessage.set('รหัส Work Order ไม่ถูกต้อง');
+      this.isLoading.set(false);
+      return;
+    }
+    this.isLoading.set(true);
+    this.orderRequest = this.workOrderService.getById(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (order) => {
+        const normalized = this.normalizeWorkOrder(order);
+        this.workOrders.set([normalized]);
+        this.editOrder(normalized);
+        this.isLoading.set(false);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage.set(error.status === 404 ? 'ไม่พบ Work Order' :
+          (error.error?.error ?? 'ไม่สามารถโหลดใบสั่งงานได้'));
+        this.isLoading.set(false);
+      },
+    });
   }
 
   private dateKey(date: Date): string {

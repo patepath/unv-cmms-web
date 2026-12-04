@@ -76,6 +76,15 @@ export const routes: Routes = [
               import('./components/work-orders/work-orders').then((m) => m.WorkOrders),
           },
           {
+            path: 'work-order-form',
+            data: { formPage: true },
+            runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+            canDeactivate: [(component: import('./components/work-orders/work-orders').WorkOrders) =>
+              component.canDeactivate()],
+            loadComponent: () =>
+              import('./components/work-orders/work-orders').then((m) => m.WorkOrders),
+          },
+          {
             path: 'assets-list',
             loadComponent: () => import('./components/assets/assets').then((m) => m.Assets),
           },
@@ -143,7 +152,29 @@ export const routes: Routes = [
               ),
           },
           {
+            path: 'pm-form',
+            data: { formPage: true },
+            runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+            canDeactivate: [(component: import('./components/preventive-maintenance/preventive-maintenance').PreventiveMaintenance) =>
+              component.canDeactivate()],
+            loadComponent: () =>
+              import('./components/preventive-maintenance/preventive-maintenance').then(
+                (m) => m.PreventiveMaintenance,
+              ),
+          },
+          {
             path: 'operative-maintenance',
+            loadComponent: () =>
+              import('./components/operative-maintenance/operative-maintenance').then(
+                (m) => m.OperativeMaintenance,
+              ),
+          },
+          {
+            path: 'om-form',
+            data: { formPage: true },
+            runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+            canDeactivate: [(component: import('./components/operative-maintenance/operative-maintenance').OperativeMaintenance) =>
+              component.canDeactivate()],
             loadComponent: () =>
               import('./components/operative-maintenance/operative-maintenance').then(
                 (m) => m.OperativeMaintenance,

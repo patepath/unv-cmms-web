@@ -1,4 +1,5 @@
 <div class="operative-page">
+  @if (!isFormOpen() && !formPage) {
   <header class="calendar-toolbar">
     <div>
       <p class="page-kicker">Operative maintenance</p>
@@ -25,7 +26,7 @@
           เดือน
         </button>
       </div>
-      <button type="button" class="primary-button" (click)="openForm()">+ เพิ่ม OM</button>
+      <button type="button" class="primary-button" (click)="openFormPage()">+ เพิ่ม OM</button>
     </div>
   </header>
 
@@ -60,7 +61,7 @@
                 class="calendar-event"
                 [class.completed]="record.isCompleted"
                 [attr.title]="record.isCompleted ? 'ปิดงานแล้ว' : null"
-                (click)="editRecord(record, $event)"
+                (click)="editRecordPage(record, $event)"
                 (dblclick)="$event.stopPropagation()"
               >
                 <span class="event-time">{{ timeLabel(record) }}</span>
@@ -86,7 +87,7 @@
     } @else {
       <div class="selected-events">
         @for (record of selectedRecords(); track record.id) {
-          <article role="button" tabindex="0" (click)="editRecord(record)">
+          <article role="button" tabindex="0" (click)="editRecordPage(record)">
             <strong>{{ timeLabel(record) }}</strong>
             <div>
               <h3>{{ assetLabel(record) }}</h3>
@@ -101,24 +102,21 @@
       </div>
     }
   </section>
+  }
 
   @if (isFormOpen()) {
-    <div class="modal-backdrop" (click)="closeForm()">
       <section
-        class="event-dialog"
-        role="dialog"
-        aria-modal="true"
+        class="event-dialog form-page"
         aria-labelledby="event-title"
-        (click)="$event.stopPropagation()"
       >
         <div class="dialog-heading">
           <div>
             <p class="page-kicker">
               {{ editingRecordId() === null ? 'สร้างงานใหม่' : editingRecordCompleted() ? 'ปิดงานแล้ว' : 'แก้ไขงานเดิม' }}
             </p>
-            <h2 id="event-title">
+            <h1 id="event-title">
               {{ editingRecordId() === null ? 'เพิ่มงาน OM' : editingRecordCompleted() ? 'ข้อมูลงาน OM' : 'แก้ไขงาน OM' }}
-            </h2>
+            </h1>
           </div>
           <button type="button" class="close-button" aria-label="ปิด" [disabled]="isSaving() || isWorking()" (click)="closeForm()">
             ×
@@ -126,7 +124,7 @@
         </div>
 
         <form id="om-event-form" [formGroup]="eventForm" (ngSubmit)="saveEvent()">
-          <fieldset class="calendar-form-fields" [disabled]="editingRecordClosing() || isWorking()">
+          <fieldset class="calendar-form-fields" [disabled]="editingRecordClosing() || isSaving() || isWorking()">
 
           <label>
             เครื่องจักร
@@ -171,7 +169,15 @@
 
         @if (editingRecord(); as record) {
           <fieldset class="work-completion-section" [disabled]="isSaving() || editingRecordClosing()">
-            <h3>การปฏิบัติงานและไฟล์แนบ</h3>
+            <h3>
+              การปฏิบัติงานและไฟล์แนบ
+              <span class="status-badge" [class.completed]="record.isCompleted">
+                {{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+              </span>
+            </h3>
+            @if (record.isCompleted) {
+              <p class="lock-notice">งานนี้ปิดแล้ว ไม่สามารถแก้ไขข้อมูลหรือไฟล์แนบได้</p>
+            }
             <app-work-completion
               [record]="record"
               [showSaveButton]="false"
@@ -212,7 +218,11 @@
           }
         </div>
       </section>
-    </div>
+  } @else if (formPage && !isLoading()) {
+    @if (errorMessage()) {
+      <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+    }
+    <button type="button" class="secondary-button" (click)="closeForm()">กลับไปปฏิทิน OM</button>
   }
 
   @if (isLoading()) {

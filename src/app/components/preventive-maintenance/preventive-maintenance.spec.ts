@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { Subject, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { By } from '@angular/platform-browser';
+import { ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { User } from '../../services/user.service';
@@ -13,6 +14,7 @@ import { WorkCompletion } from '../work-completion/work-completion';
 import { PreventiveMaintenance } from './preventive-maintenance';
 
 describe('PreventiveMaintenance', () => {
+  type TestAsset = { id: number; equipment_code: string; location: string; category: { name: string } };
   let fixture: ComponentFixture<PreventiveMaintenance>;
   let component: PreventiveMaintenance;
   const currentUser = signal<User | null>(null);
@@ -40,7 +42,10 @@ describe('PreventiveMaintenance', () => {
     updatedAt: serviceDate,
   });
 
-  async function setup(records: ReturnType<typeof record>[]): Promise<void> {
+  async function setup(
+    records: ServiceRecord[],
+    assetResponse: Observable<TestAsset[]> = of([]),
+  ): Promise<void> {
     currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
     refresh.mockReset();
     service = {
@@ -60,7 +65,7 @@ describe('PreventiveMaintenance', () => {
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
-        { provide: AssetService, useValue: { retrieveAssets: () => of([]) } },
+        { provide: AssetService, useValue: { retrieveAssets: () => assetResponse } },
         { provide: ServiceRecordService, useValue: service },
         { provide: WorkOrderService, useValue: {} },
         { provide: AuthService, useValue: { currentUser, refresh } },
@@ -102,13 +107,131 @@ describe('PreventiveMaintenance', () => {
     expect(component['planForm'].enabled).toBe(true);
   });
 
+  it('loads the matched checklist after assets arrive and saves results for reopening', async () => {
+    const assets = new Subject<TestAsset[]>();
+    await setup([record(false)], assets);
+    component['editRecord'](component['records']()[0]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('กำลังโหลดข้อมูลเครื่องจักรสำหรับรายการตรวจเช็ค');
+    expect(fixture.nativeElement.querySelector('app-pm-checklist')).toBeNull();
+    assets.next([{ id: 1, equipment_code: 'GEN-01', location: 'ห้องเครื่อง', category: { name: 'เครื่องกำเนิดไฟฟ้า' } }]);
+    fixture.detectChanges();
+    const checklist = fixture.nativeElement.querySelector('app-pm-checklist') as HTMLElement;
+    expect(checklist.textContent).toContain('FO-BGM-MAN-07');
+    expect(checklist.textContent).toContain('บันทึกการแก้ไข');
+    const status = checklist.querySelector('select') as HTMLSelectElement;
+    const measured = checklist.querySelector('input') as HTMLInputElement;
+    const remarks = checklist.querySelector('textarea') as HTMLTextAreaElement;
+    expect(status.value).toBe('');
+    status.value = 'abnormal';
+    status.dispatchEvent(new Event('change'));
+    measured.value = '1200 RPM';
+    measured.dispatchEvent(new Event('input'));
+    remarks.value = 'ตรวจซ่อม';
+    remarks.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component['savePlan']();
+    fixture.detectChanges();
+    expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
+      pmChecklist: expect.objectContaining({
+        formCode: 'FO-BGM-MAN-07',
+        items: expect.arrayContaining([expect.objectContaining({
+          status: 'abnormal', measuredValue: '1200 RPM', remarks: 'ตรวจซ่อม',
+        })]),
+      }),
+    }));
+    component['editRecord'](component['records']()[0]);
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement).value).toBe('abnormal');
+    expect((fixture.nativeElement.querySelector('app-pm-checklist input') as HTMLInputElement).value).toBe('1200 RPM');
+  });
+
+  it('saves checklist results together with changed work details', async () => {
+    await setup([record(false)], of([
+      { id: 1, equipment_code: 'GEN-01', location: '', category: { name: 'เครื่องกำเนิดไฟฟ้า' } },
+    ]));
+    component['editRecord'](component['records']()[0]);
+    fixture.detectChanges();
+    const status = fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement;
+    status.value = 'normal';
+    status.dispatchEvent(new Event('change'));
+    const details = fixture.nativeElement.querySelector('app-work-completion textarea') as HTMLTextAreaElement;
+    details.value = 'ตรวจเพิ่มเติม';
+    details.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    component['savePlan']();
+    expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
+      workLog: expect.stringContaining('ตรวจเพิ่มเติม'),
+      pmChecklist: expect.objectContaining({ formCode: 'FO-BGM-MAN-07' }),
+    }));
+  });
+
+  it('warns before discarding a checklist and before closing the job', async () => {
+    await setup([record(false)], of([
+      { id: 1, equipment_code: 'GEN-01', location: '', category: { name: 'เครื่องกำเนิดไฟฟ้า' } },
+    ]));
+    component['editRecord'](component['records']()[0]);
+    fixture.detectChanges();
+    const status = fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement;
+    status.value = 'normal';
+    status.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(component.canDeactivate()).toBe(false);
+    component['closeRecord'](component['records']()[0], undefined, true);
+    expect(window.confirm).toHaveBeenLastCalledWith('ยืนยันการปิดงาน PM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
+    expect(service.update).not.toHaveBeenCalled();
+  });
+
+  it('prevents assigning inspection results to a different machine', async () => {
+    await setup([record(false)], of([
+      { id: 1, equipment_code: 'GEN-01', location: '', category: { name: 'เครื่องกำเนิดไฟฟ้า' } },
+      { id: 2, equipment_code: 'PUMP-01', location: '', category: { name: 'ปั้มส่งน้ำ' } },
+    ]));
+    component['editRecord'](component['records']()[0]);
+    fixture.detectChanges();
+    const status = fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement;
+    status.value = 'normal';
+    status.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    component['planForm'].controls.assetId.setValue(2);
+    component['savePlan']();
+    fixture.detectChanges();
+    expect(service.update).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('ไม่สามารถเปลี่ยนเครื่องจักรขณะมีผลตรวจเช็คได้');
+    component['planForm'].controls.assetId.setValue(1);
+    component['savePlan']();
+    fixture.detectChanges();
+    component['editRecord'](component['records']()[0]);
+    fixture.detectChanges();
+    component['planForm'].controls.assetId.setValue(2);
+    service.update.mockClear();
+    component['savePlan']();
+    expect(service.update).not.toHaveBeenCalled();
+  });
+
+  it('displays saved results read-only for a closed job even if the asset cannot be loaded', async () => {
+    const pmChecklist = {
+      formCode: 'FO-BGM-MAN-07', formName: 'เครื่องกำเนิดไฟฟ้า',
+      items: [{ id: '1.1', group: 'ทั่วไป', title: 'ตรวจรอบ', criteria: '1500 RPM',
+        status: 'normal' as const, measuredValue: '1500 RPM', remarks: '' }],
+    };
+    await setup([{ ...record(true), pmChecklist }], throwError(() => ({ error: { error: 'โหลดเครื่องจักรไม่สำเร็จ' } })));
+    component['editRecord'](component['records']()[0]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('FO-BGM-MAN-07');
+    expect((fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('app-pm-checklist input') as HTMLInputElement).value).toBe('1500 RPM');
+    expect(fixture.nativeElement.textContent).toContain('โหลดเครื่องจักรไม่สำเร็จ');
+  });
+
   it('opens the work section after creating a single PM job', async () => {
     await setup([]);
     service.create.mockReturnValue(of(record(false)));
     component['openForm']();
     component['planForm'].patchValue({ assetId: 1, details: 'ตรวจเครื่อง' });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('บันทึกงาน PM ก่อนเพื่อเพิ่มรายละเอียด');
+    expect(fixture.nativeElement.textContent).toContain('บันทึกงาน PM ก่อนเพื่อเพิ่มรายการตรวจเช็ค');
     component['savePlan']();
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.directive(WorkCompletion))).not.toBeNull();
@@ -150,7 +273,7 @@ describe('PreventiveMaintenance', () => {
     component['editRecord'](component['records']()[0]);
     fixture.detectChanges();
     const section = fixture.nativeElement.querySelector('.work-completion-section') as HTMLElement;
-    expect(section.previousElementSibling?.classList.contains('field-hint')).toBe(true);
+    expect(section.parentElement?.querySelector('.field-hint')).not.toBeNull();
     expect(section.parentElement?.querySelector('textarea[formControlName="details"]')).not.toBeNull();
     expect(section.querySelector('img[src="/attachment"]')).not.toBeNull();
     expect(section.querySelector('video[src="/attachment"]')).not.toBeNull();
@@ -318,10 +441,10 @@ describe('PreventiveMaintenance', () => {
     }
   });
 
-  it('closes a PM job from the edit dialog and retains it in the calendar', async () => {
+  it('closes a PM job from the editor and retains it in the calendar', async () => {
     await setup([record(false)]);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    (fixture.nativeElement.querySelector('.calendar-event') as HTMLElement).click();
+    component['editRecord'](component['records']()[0]);
     fixture.detectChanges();
     const dialogClose = () => Array.from(
       fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>,

@@ -96,6 +96,15 @@ jobs cannot be edited. The workbook's example results are not prefilled.
 Back up the database and deploy the API update before the web app; API startup
 adds the nullable `pm_checklist` column to service records.
 
+On the admin Work Order, OM and PM calendars, adding or opening a job navigates
+to a separate form page. Returning to the calendar preserves the selected date and calendar view.
+The form warns before discarding unsaved changes, including when navigating
+away using browser back or the sidebar.
+After a PM job is created, the form shows the same category-matched inspection
+checklist as the phone page. Results are saved with the job and can be reopened
+on either screen. A job with saved or unsaved inspection results cannot be
+reassigned to another machine from this form.
+
 On API startup, a one-time migration matches legacy `asset` values to a single,
 exact equipment code. The old database column is retained for unmatched or
 ambiguous values, which are reported in the API startup log and require manual

@@ -55,6 +55,7 @@ export class PmChecklistComponent implements OnChanges {
   @Input({ required: true }) record!: ServiceRecord;
   @Input({ required: true }) categoryName = '';
   @Input() disabled = false;
+  @Input() saveButtonLabel = 'บันทึกการปฏิบัติงาน';
   @Output() readonly checklistChange = new EventEmitter<PMChecklist>();
 
   protected checklist: PMChecklist | null = null;

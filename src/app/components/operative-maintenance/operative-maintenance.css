@@ -335,6 +335,43 @@ button {
   box-shadow: 0 18px 60px rgb(0 0 0 / 20%);
 }
 
+.form-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 900px;
+  box-shadow: none;
+  border: 1px solid #dfe7e1;
+}
+
+.form-page h1 {
+  margin-bottom: 0;
+  font-size: 24px;
+}
+
+.status-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fff1e8;
+  color: #b33a0b;
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.status-badge.completed {
+  background: #e4f6ec;
+  color: #1d7a46;
+}
+
+.lock-notice {
+  margin: 0 0 12px;
+  color: #8a4b00;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .dialog-heading {
   margin-bottom: 18px;
 }
