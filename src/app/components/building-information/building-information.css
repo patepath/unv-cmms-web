@@ -1,0 +1,18 @@
+.error-message {
+  margin: 12px 0 0;
+  color: #a7371b;
+}
+
+:host ::ng-deep .delete-building {
+  border: 1px solid #ba3615;
+  border-radius: 6px;
+  padding: 4px 12px;
+  background: #fff;
+  color: #a7371b;
+  cursor: pointer;
+}
+
+:host ::ng-deep .delete-building:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

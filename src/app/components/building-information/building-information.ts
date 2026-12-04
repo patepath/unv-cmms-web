@@ -1,9 +1,23 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, OnInit } from '@angular/core';
-import { Building, DataTable } from '../../interface';
+import { HttpErrorResponse } from '@angular/common/http';
+import { AfterViewInit, ChangeDetectorRef, ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { Building, DataTable } from '../../interface';
 import { BuildingService } from '../../services/building.service';
 
-declare let $: any;
+interface BuildingTable {
+  clear(): BuildingTable;
+  rows: { add(rows: string[][]): BuildingTable };
+  draw(resetPaging?: boolean): BuildingTable;
+  destroy(): void;
+  on(event: string, selector: string, callback: (event: Event) => void): void;
+  row(element: EventTarget | null): { index(): number | undefined };
+}
+
+declare const $: {
+  (selector: string): { DataTable(options?: object): BuildingTable };
+  fn: { dataTable: { render: { text(): unknown } } };
+};
 
 @Component({
   selector: 'app-building-information',
@@ -12,81 +26,107 @@ declare let $: any;
   styleUrl: './building-information.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BuildingInformation implements OnInit, AfterViewInit {
-  public dataTable!: DataTable;
-  public data!: string[][];
+export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
+  private readonly destroyRef = inject(DestroyRef);
+  private table?: BuildingTable;
+  private deletingId: number | null = null;
+  public errorMessage = '';
   public buildings: Building[] = [];
+  public readonly dataTable: DataTable = {
+    headerRow: ['รหัสอาคาร', 'ชื่ออาคาร', 'จัดการ'],
+    footerRow: ['รหัสอาคาร', 'ชื่ออาคาร', 'จัดการ'],
+    dataRows: [],
+  };
 
   constructor(
     private buildingService: BuildingService,
     private router: Router,
-  ) {
-    this.dataTable = {
-      headerRow: ['รหัสอาคาร', 'ชื่ออาคาร'],
-      footerRow: ['รหัสอาคาร', 'ชื่ออาคาร'],
-      dataRows: [],
-    };
-
-    this.data = [];
-  }
+    private changeDetector: ChangeDetectorRef,
+  ) {}
 
   ngOnInit(): void {
     this.search();
   }
 
   ngAfterViewInit(): void {
-    this.initTable();
-  }
-
-  initTable() {
-    let self = this;
-
-    let table = $('#setting-building-table').DataTable({
+    const table = $('#setting-building-table').DataTable({
       dom: 'Bfrtip',
       buttons: ['copy', 'csv', 'excel', 'print'],
-      columnDefs: [{ target: [0], width: '8em', className: 'text-center' }],
+      columnDefs: [
+        { targets: [0, 1], render: $.fn.dataTable.render.text() },
+        { targets: [0], width: '8em', className: 'text-center' },
+      ],
       responsive: true,
-      language: {
-        search: '_INPUT_',
-        searchPlaceholder: 'Search records',
-      },
+      language: { search: '_INPUT_', searchPlaceholder: 'Search records' },
       ordering: false,
       paging: true,
       pageLength: 15,
       pagingType: 'full_numbers',
     });
-
-    table.on('mouseover', 'tr', function (this: any) {
-      $(this).css('cursor', 'pointer');
-      $(this).css('font-weight', 'bold');
-    });
-
-    table.on('mouseout', 'tr', function (this: any) {
-      $(this).css('font-weight', 'normal');
-    });
-
+    this.table = table;
     table.on('click', 'tbody tr', (event: Event) => {
-      const rowIndex = table.row(event.currentTarget).index();
-      const building = this.buildings[rowIndex];
-      if (building) {
-        void this.router.navigate(['/admin/building-form'], {
-          queryParams: { code: building.code },
-        });
+      const index = table.row(event.currentTarget).index();
+      const building = index === undefined ? undefined : this.buildings[index];
+      if (!building) return;
+      if (event.target instanceof Element && event.target.closest('.delete-building')) {
+        event.stopPropagation();
+        this.deleteBuilding(building);
+        return;
       }
+      void this.router.navigate(['/admin/building-form'], {
+        queryParams: { code: building.code },
+      });
     });
-
-    //self.search();
+    this.refreshTable();
   }
 
-  search() {
-    this.buildingService.get().subscribe((rs) => {
-      this.buildings = rs;
+  ngOnDestroy(): void {
+    this.table?.destroy();
+  }
 
-      this.data = this.buildings.map((b) => [b.code, b.name]);
-
-      this.dataTable.dataRows = this.data;
-      // Refresh the table with new data
-      $('#setting-building-table').DataTable().clear().rows.add(this.data).draw();
+  public search(): void {
+    this.buildingService.get().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (buildings) => {
+        this.buildings = buildings;
+        this.errorMessage = '';
+        this.refreshTable();
+        this.changeDetector.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดข้อมูลอาคารได้';
+        this.changeDetector.markForCheck();
+      },
     });
+  }
+
+  private deleteBuilding(building: Building): void {
+    if (this.deletingId !== null) return;
+    if (!confirm(`ยืนยันการลบอาคาร ${building.code} - ${building.name}? อาคารจะถูกซ่อนแต่ข้อมูลยังคงอยู่`)) return;
+    this.deletingId = building.id;
+    this.errorMessage = '';
+    this.refreshTable();
+    this.buildingService.delete(building.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.buildings = this.buildings.filter((item) => item.id !== building.id);
+        this.deletingId = null;
+        this.refreshTable();
+        this.changeDetector.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.deletingId = null;
+        this.errorMessage = error.error?.error ?? 'ไม่สามารถลบอาคารได้';
+        this.refreshTable();
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  private refreshTable(): void {
+    this.dataTable.dataRows = this.buildings.map((building) => [
+      building.code,
+      building.name,
+      `<button type="button" class="delete-building"${this.deletingId !== null ? ' disabled' : ''}>ลบ</button>`,
+    ]);
+    this.table?.clear().rows.add(this.dataTable.dataRows).draw(false);
   }
 }

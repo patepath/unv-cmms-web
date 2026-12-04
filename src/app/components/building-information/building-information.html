@@ -5,6 +5,10 @@
     </button>
   </div>
 
+  @if (errorMessage) {
+    <p class="error-message" role="alert">{{ errorMessage }}</p>
+  }
+
   <div class="table-responsive mt-3">
     <table id="setting-building-table" class="table table-bordered mb-3">
       <caption></caption>
@@ -17,15 +21,7 @@
         </tr>
       </thead>
 
-      <tbody>
-        @for (row of dataTable.dataRows; track $index) {
-          <tr>
-            @for (cell of row; track $index) {
-              <td>{{ cell }}</td>
-            }
-          </tr>
-        }
-      </tbody>
+      <tbody></tbody>
     </table>
   </div>
   <!--
