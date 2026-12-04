@@ -65,7 +65,20 @@ export class User implements OnInit, AfterViewInit, OnDestroy {
     this.table = $('#users-table').DataTable({
       dom: 'Bfrtip',
       buttons: ['copy', 'csv', 'excel', 'print'],
-      columnDefs: [{ targets: '_all', render: $.fn.dataTable.render.text() }],
+      columnDefs: [
+        { targets: '_all', render: $.fn.dataTable.render.text() },
+        { targets: [0], width: '12em'},
+        { targets: [3], width: '8em', className: 'dt-center' }
+      ],
+      createdRow: (row: HTMLTableRowElement) => {
+        row.style.cursor = 'pointer';
+        row.addEventListener('mouseenter', () => {
+          row.style.fontWeight = 'bold';
+        });
+        row.addEventListener('mouseleave', () => {
+          row.style.fontWeight = 'normal';
+        });
+      },
       responsive: true,
       language: { search: '_INPUT_', searchPlaceholder: 'Search records' },
       ordering: false,
@@ -73,13 +86,16 @@ export class User implements OnInit, AfterViewInit, OnDestroy {
       pageLength: 10,
       pagingType: 'full_numbers',
     });
+
     const table = this.table;
+
     table.on('click', 'tbody tr', (event) => {
       const user = this.users[table.row(event.currentTarget).index()];
       if (user) {
         void this.router.navigate(['/admin/user-form'], { queryParams: { id: user.id } });
       }
     });
+
     this.refreshTable();
   }
 

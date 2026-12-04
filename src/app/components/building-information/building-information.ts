@@ -56,6 +56,15 @@ export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
         { targets: [0, 1], render: $.fn.dataTable.render.text() },
         { targets: [0], width: '8em', className: 'text-center' },
       ],
+      createdRow: (row: HTMLTableRowElement) => {
+        row.style.cursor = 'pointer';
+        row.addEventListener('mouseenter', () => {
+          row.style.fontWeight = 'bold';
+        });
+        row.addEventListener('mouseleave', () => {
+          row.style.fontWeight = 'normal';
+        });
+      },
       responsive: true,
       language: { search: '_INPUT_', searchPlaceholder: 'Search records' },
       ordering: false,
@@ -63,20 +72,26 @@ export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
       pageLength: 15,
       pagingType: 'full_numbers',
     });
+
     this.table = table;
+    
     table.on('click', 'tbody tr', (event: Event) => {
       const index = table.row(event.currentTarget).index();
       const building = index === undefined ? undefined : this.buildings[index];
+
       if (!building) return;
+
       if (event.target instanceof Element && event.target.closest('.delete-building')) {
         event.stopPropagation();
         this.deleteBuilding(building);
         return;
       }
+
       void this.router.navigate(['/admin/building-form'], {
         queryParams: { code: building.code },
       });
     });
+
     this.refreshTable();
   }
 

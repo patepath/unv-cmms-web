@@ -105,10 +105,12 @@
   }
 
   @if (isFormOpen()) {
+      <!--    
       <section
         class="event-dialog form-page"
         aria-labelledby="event-title"
       >
+      -->
         <div class="dialog-heading">
           <div>
             <p class="page-kicker">
@@ -118,9 +120,12 @@
               {{ editingRecordId() === null ? 'เพิ่มงาน OM' : editingRecordCompleted() ? 'ข้อมูลงาน OM' : 'แก้ไขงาน OM' }}
             </h1>
           </div>
+
+          <!--
           <button type="button" class="close-button" aria-label="ปิด" [disabled]="isSaving() || isWorking()" (click)="closeForm()">
             ×
           </button>
+          -->
         </div>
 
         <form id="om-event-form" [formGroup]="eventForm" (ngSubmit)="saveEvent()">
@@ -217,7 +222,9 @@
             </button>
           }
         </div>
+      <!--    
       </section>
+      -->
   } @else if (formPage && !isLoading()) {
     @if (errorMessage()) {
       <div class="error-banner" role="alert">{{ errorMessage() }}</div>

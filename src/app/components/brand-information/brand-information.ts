@@ -76,6 +76,15 @@ export class BrandInformation implements OnInit, AfterViewInit {
       dom: 'Bfrtip',
       buttons: ['copy', 'csv', 'excel', 'print'],
       columnDefs: [{ target: [0], width: '15em' }],
+      createdRow: (row: HTMLTableRowElement) => {
+        row.style.cursor = 'pointer';
+        row.addEventListener('mouseenter', () => {
+          row.style.fontWeight = 'bold';
+        });
+        row.addEventListener('mouseleave', () => {
+          row.style.fontWeight = 'normal';
+        });
+      },
       responsive: true,
       language: {
         search: '_INPUT_',
@@ -85,15 +94,6 @@ export class BrandInformation implements OnInit, AfterViewInit {
       paging: true,
       pageLength: 15,
       pagingType: 'full_numbers',
-    });
-
-    table.on('mouseover', 'tr', function (this: any) {
-      $(this).css('cursor', 'pointer');
-      $(this).css('font-weight', 'bold');
-    });
-
-    table.on('mouseout', 'tr', function (this: any) {
-      $(this).css('font-weight', 'normal');
     });
 
     table.on('click', 'tbody tr', (event: Event) => {

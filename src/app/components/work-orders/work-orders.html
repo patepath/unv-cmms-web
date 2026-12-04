@@ -5,6 +5,7 @@
       <p class="page-kicker">Work orders</p>
       <h1>{{ calendarTitle() }}</h1>
     </div>
+
     <div class="toolbar-actions">
       <button type="button" class="secondary-button" (click)="goToToday()">วันนี้</button>
       <button
@@ -15,17 +16,21 @@
       >
         ‹
       </button>
+
       <button type="button" class="icon-button" aria-label="ช่วงถัดไป" (click)="nextPeriod()">
         ›
       </button>
+
       <div class="view-switch" aria-label="รูปแบบปฏิทิน">
         <button type="button" [class.active]="view() === 'week'" (click)="setView('week')">
           สัปดาห์
         </button>
+
         <button type="button" [class.active]="view() === 'month'" (click)="setView('month')">
           เดือน
         </button>
       </div>
+
       <button type="button" class="primary-button" (click)="openFormPage()">+ เพิ่มใบสั่งงาน</button>
     </div>
   </header>
@@ -40,6 +45,7 @@
         <div>{{ weekday }}</div>
       }
     </div>
+
     <div class="calendar-grid" [class.week-view]="view() === 'week'">
       @for (day of calendarDays(); track day.key) {
         <button
@@ -80,8 +86,10 @@
       </div>
       <span>{{ selectedOrders().length }} งาน</span>
     </div>
+
     @if (selectedOrders().length === 0) {
       <p class="empty-state">ยังไม่มีใบสั่งงานในวันนี้</p>
+
     } @else {
       <div class="selected-events">
         @for (order of selectedOrders(); track order.id) {
@@ -90,6 +98,7 @@
             <div>
               <h3>{{ order.title }}</h3>
               <p>{{ order.assignee }}</p>
+
               <div class="order-meta">
                 <span
                   class="priority"
@@ -98,11 +107,14 @@
                 >
                   {{ order.priority }}
                 </span>
+
                 <span>{{ order.status }}</span>
+
                 @if (order.status === 'Open' || order.status === 'Assigned') {
                   <button type="button" [disabled]="updatingOrderIds().has(order.id)"
                     (click)="advanceStatus(order, $event)">เปลี่ยนสถานะ</button>
                 }
+
                 @if (order.status !== 'Completed' && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
                   <button type="button" [disabled]="updatingOrderIds().has(order.id)"
                     (click)="closeOrder(order, $event)">ปิดงาน</button>
@@ -117,62 +129,74 @@
   }
 
   @if (isFormOpen()) {
+      <!--    
       <section
         class="event-dialog form-page"
         aria-labelledby="event-title"
       >
+      -->
+
         <div class="dialog-heading">
           <div>
             <p class="page-kicker">
               {{ editingOrderId() === null ? 'สร้างใบสั่งงาน' : editingOrderCompleted() ? 'ปิดงานแล้ว' : 'แก้ไขใบสั่งงาน' }}
             </p>
+
             <h1 id="event-title">
               {{ editingOrderId() === null ? 'เพิ่ม Work Order' : editingOrderCompleted() ? 'ข้อมูล Work Order' : 'แก้ไข Work Order' }}
             </h1>
           </div>
+
+          <!--
           <button type="button" class="close-button" aria-label="ปิด" [disabled]="isSaving() || isWorking()" (click)="closeForm()">
             ×
           </button>
+          -->
+
         </div>
 
         <form id="work-order-form" [formGroup]="requestForm" (ngSubmit)="createWorkOrder()">
           <fieldset [disabled]="editingOrderUpdating() || isSaving() || isWorking()">
-          <label>
-            หัวข้องาน
-            <input formControlName="title" placeholder="เช่น ตรวจสอบมอเตอร์ร้อนผิดปกติ" />
-          </label>
+            <label>
+              หัวข้องาน
+              <input formControlName="title" placeholder="เช่น ตรวจสอบมอเตอร์ร้อนผิดปกติ" />
+            </label>
 
-          <label>
-            เครื่องจักร (ไม่บังคับ)
-            <select formControlName="assetId">
-              <option [ngValue]="null">ไม่ระบุเครื่องจักร</option>
-              @if (selectedAssetMissing()) {
-                <option [ngValue]="requestForm.controls.assetId.value">
-                  {{ isLoadingAssets() ? 'กำลังโหลดเครื่องจักรที่เลือก...' : 'ไม่พบข้อมูลเครื่องจักรที่เลือก' }}
-                </option>
-              }
-              @for (asset of assets(); track asset.id) {
-                <option [ngValue]="asset.id">
-                  {{ asset.equipment_code }} - {{ asset.location || '-' }}
-                </option>
-              }
-            </select>
-          </label>
-          @if (isLoadingAssets()) {
-            <p role="status">กำลังโหลดรายการเครื่องจักร...</p>
-          } @else if (assetsError()) {
-            <div class="error-banner" role="alert">
-              {{ assetsError() }}
-              <button type="button" class="secondary-button" (click)="loadAssets()">ลองอีกครั้ง</button>
-            </div>
-          } @else if (assets().length === 0) {
-            <p>ไม่พบรายการเครื่องจักร</p>
-          }
+            <label>
+              เครื่องจักร (ไม่บังคับ)
+              <select formControlName="assetId">
+                <option [ngValue]="null">ไม่ระบุเครื่องจักร</option>
+                @if (selectedAssetMissing()) {
+                  <option [ngValue]="requestForm.controls.assetId.value">
+                    {{ isLoadingAssets() ? 'กำลังโหลดเครื่องจักรที่เลือก...' : 'ไม่พบข้อมูลเครื่องจักรที่เลือก' }}
+                  </option>
+                }
 
-          <label>
-            รายละเอียดงาน
-            <textarea rows="4" formControlName="details" placeholder="ระบุรายละเอียดงาน"></textarea>
-          </label>
+                @for (asset of assets(); track asset.id) {
+                  <option [ngValue]="asset.id">
+                    {{ asset.equipment_code }} - {{ asset.location || '-' }}
+                  </option>
+                }
+              </select>
+            </label>
+
+            @if (isLoadingAssets()) {
+              <p role="status">กำลังโหลดรายการเครื่องจักร...</p>
+
+            } @else if (assetsError()) {
+              <div class="error-banner" role="alert">
+                {{ assetsError() }}
+                <button type="button" class="secondary-button" (click)="loadAssets()">ลองอีกครั้ง</button>
+              </div>
+
+            } @else if (assets().length === 0) {
+              <p>ไม่พบรายการเครื่องจักร</p>
+            }
+
+            <label>
+              รายละเอียดงาน
+              <textarea rows="4" formControlName="details" placeholder="ระบุรายละเอียดงาน"></textarea>
+            </label>
           </fieldset>
         </form>
 
@@ -184,6 +208,7 @@
                 {{ order.status === 'Completed' ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
               </span>
             </h3>
+
             @if (order.status === 'Completed') {
               <p class="lock-notice">งานนี้ปิดแล้ว ไม่สามารถแก้ไขข้อมูลหรือไฟล์แนบได้</p>
             }
@@ -202,53 +227,54 @@
 
         <div [formGroup]="requestForm">
           <fieldset [disabled]="editingOrderUpdating() || isSaving() || isWorking()">
-          <div class="date-time-row">
-            <label>
-              วันที่
-              <input type="date" form="work-order-form" formControlName="date" />
-            </label>
-            <label>
-              เวลา
-              <input type="time" form="work-order-form" formControlName="time" />
-            </label>
-          </div>
+            <div class="date-time-row">
+              <label>
+                วันที่
+                <input type="date" form="work-order-form" formControlName="date" />
+              </label>
 
-          <div class="date-time-row">
-            <label>
-              ความสำคัญ
-              <select form="work-order-form" formControlName="priority">
-                <option>Low</option>
-                <option>Medium</option>
-                <option>High</option>
-              </select>
-            </label>
-
-            <label>
-              ผู้รับผิดชอบ
-              <select form="work-order-form" formControlName="assignee">
-                <option value="Unassigned">Unassigned</option>
-                @if (originalAssigneeMissing()) {
-                  <option [value]="originalAssignee">{{ originalAssignee }} (ผู้รับผิดชอบเดิม)</option>
-                }
-
-                @for (technician of technicians(); track technician.id) {
-                  <option [value]="technicianValue(technician)">
-                    {{ technician.fullName }} ({{ technician.username }}){{ technician.isActive ? '' : ' (ไม่ใช้งาน)' }}
-                  </option>
-                }
-              </select>
-            </label>
-          </div>
-
-          @if (isLoadingTechnicians()) {
-            <p role="status">กำลังโหลดรายชื่อช่างเทคนิค...</p>
-
-          } @else if (techniciansError()) {
-            <div class="error-banner" role="alert">
-              {{ techniciansError() }}
-              <button type="button" class="secondary-button" (click)="loadTechnicians()">ลองอีกครั้ง</button>
+              <label>
+                เวลา
+                <input type="time" form="work-order-form" formControlName="time" />
+              </label>
             </div>
-          }
+
+            <div class="date-time-row">
+              <label>
+                ความสำคัญ
+                <select form="work-order-form" formControlName="priority">
+                  <option>Low</option>
+                  <option>Medium</option>
+                  <option>High</option>
+                </select>
+              </label>
+
+              <label>
+                ผู้รับผิดชอบ
+                <select form="work-order-form" formControlName="assignee">
+                  <option value="Unassigned">Unassigned</option>
+                  @if (originalAssigneeMissing()) {
+                    <option [value]="originalAssignee">{{ originalAssignee }} (ผู้รับผิดชอบเดิม)</option>
+                  }
+
+                  @for (technician of technicians(); track technician.id) {
+                    <option [value]="technicianValue(technician)">
+                      {{ technician.fullName }} ({{ technician.username }}){{ technician.isActive ? '' : ' (ไม่ใช้งาน)' }}
+                    </option>
+                  }
+                </select>
+              </label>
+            </div>
+
+            @if (isLoadingTechnicians()) {
+              <p role="status">กำลังโหลดรายชื่อช่างเทคนิค...</p>
+
+            } @else if (techniciansError()) {
+              <div class="error-banner" role="alert">
+                {{ techniciansError() }}
+                <button type="button" class="secondary-button" (click)="loadTechnicians()">ลองอีกครั้ง</button>
+              </div>
+            }
           </fieldset>
         </div>
 
@@ -265,6 +291,7 @@
                   (click)="closeOrder(order, $event, true)">ปิดงาน</button>
               }
             }
+
             @if (!editingOrderCompleted()) {
             <button type="submit" form="work-order-form" class="primary-button"
               [disabled]="isSaving() || isWorking() || editingOrderUpdating()">
@@ -278,11 +305,15 @@
             </button>
             }
         </div>
+
+        <!--
       </section>
+      -->
   } @else if (formPage && !isLoading()) {
     @if (errorMessage()) {
       <div class="error-banner" role="alert">{{ errorMessage() }}</div>
     }
+
     <button type="button" class="secondary-button" (click)="closeForm()">กลับไปปฏิทิน Work Order</button>
   }
 

@@ -5,8 +5,10 @@
       <p class="page-kicker">Preventive maintenance</p>
       <h1>{{ calendarTitle() }}</h1>
     </div>
+
     <div class="toolbar-actions">
       <button type="button" class="secondary-button" (click)="goToToday()">วันนี้</button>
+
       <button
         type="button"
         class="icon-button"
@@ -15,9 +17,11 @@
       >
         ‹
       </button>
+
       <button type="button" class="icon-button" aria-label="ช่วงถัดไป" (click)="nextPeriod()">
         ›
       </button>
+
       <div class="view-switch" aria-label="รูปแบบปฏิทิน">
         <button type="button" [class.active]="view() === 'week'" (click)="setView('week')">
           สัปดาห์
@@ -84,6 +88,7 @@
     </div>
     @if (selectedRecords().length === 0) {
       <p class="empty-state">ยังไม่มีงาน PM ในวันนี้</p>
+
     } @else {
       <div class="selected-events">
         @for (record of selectedRecords(); track record.id) {
@@ -110,10 +115,12 @@
   }
 
   @if (isFormOpen()) {
+          <!--
       <section
         class="event-dialog form-page"
         aria-labelledby="event-title"
       >
+  -->
         <div class="dialog-heading">
           <div>
             <p class="page-kicker">
@@ -123,9 +130,12 @@
               {{ editingRecordId() === null ? 'เพิ่มงาน PM' : 'แก้ไขงาน PM' }}
             </h1>
           </div>
+
+          <!--
           <button type="button" class="close-button" aria-label="ปิด" [disabled]="isSaving() || isWorking()" (click)="closeForm()">
             ×
           </button>
+          -->
         </div>
 
         <form id="pm-plan-form" [formGroup]="planForm" (ngSubmit)="savePlan()">
@@ -252,7 +262,9 @@
             </button>
           }
         </div>
+      <!-- 
       </section>
+      -->
   } @else if (formPage && !isLoading()) {
     @if (errorMessage()) {
       <div class="error-banner" role="alert">{{ errorMessage() }}</div>

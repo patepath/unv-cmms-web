@@ -181,8 +181,9 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
       dom: 'Bfrtip',
       buttons: ['copy', 'csv', 'excel', 'print'],
       columnDefs: [
-        { target: [0], width: '8em', className: 'dt-center' },
+        { target: [0, 1], width: '8em', className: 'dt-center' },
         { target: [3], width: '25em' },
+        { target: [4, 6], width: '6em', className: 'dt-center' },
       ],
       responsive: true,
       language: {
