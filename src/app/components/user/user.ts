@@ -7,15 +7,18 @@ import {
   OnDestroy,
   OnInit,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { User as UserRecord, UserService } from '../../services/user.service';
 
 interface UserTable {
   clear(): UserTable;
   rows: { add(rows: string[][]): UserTable };
-  draw(): UserTable;
+  draw(resetPaging?: boolean | 'page'): UserTable;
   destroy(): void;
+  page(): number;
+  page(page: number): UserTable;
+  on(event: string, callback: () => void): void;
   on(event: string, selector: string, callback: (event: Event) => void): void;
   row(element: EventTarget | null): { index(): number };
 }
@@ -38,17 +41,26 @@ export class User implements OnInit, AfterViewInit, OnDestroy {
   private users: UserRecord[] = [];
   private table?: UserTable;
   private request?: Subscription;
+  private requestedPage = 0;
+  private hasLoadedUsers = false;
+  private restorePage = true;
 
   constructor(
     private userService: UserService,
+    private route: ActivatedRoute,
     private router: Router,
     private changeDetector: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
+    const rawPage = this.route.snapshot.queryParamMap.get('page');
+    const page = rawPage === null ? 0 : Number(rawPage);
+    this.requestedPage = Number.isSafeInteger(page) && page >= 0 ? page : 0;
+
     this.request = this.userService.get().subscribe({
       next: (users) => {
         this.users = users;
+        this.hasLoadedUsers = true;
         this.isLoading = false;
         this.refreshTable();
         this.changeDetector.markForCheck();
@@ -67,8 +79,8 @@ export class User implements OnInit, AfterViewInit, OnDestroy {
       buttons: ['copy', 'csv', 'excel', 'print'],
       columnDefs: [
         { targets: '_all', render: $.fn.dataTable.render.text() },
-        { targets: [0], width: '12em'},
-        { targets: [3], width: '8em', className: 'dt-center' }
+        { targets: [0], width: '12em' },
+        { targets: [3], width: '8em', className: 'dt-center' },
       ],
       createdRow: (row: HTMLTableRowElement) => {
         row.style.cursor = 'pointer';
@@ -89,10 +101,21 @@ export class User implements OnInit, AfterViewInit, OnDestroy {
 
     const table = this.table;
 
+    table.on('page.dt', () => {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { page: table.page() },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    });
+
     table.on('click', 'tbody tr', (event) => {
       const user = this.users[table.row(event.currentTarget).index()];
       if (user) {
-        void this.router.navigate(['/admin/user-form'], { queryParams: { id: user.id } });
+        void this.router.navigate(['/admin/user-form'], {
+          queryParams: { id: user.id, page: table.page() },
+        });
       }
     });
 
@@ -111,6 +134,12 @@ export class User implements OnInit, AfterViewInit, OnDestroy {
       user.role,
       user.isActive ? 'ใช้งาน' : 'ไม่ใช้งาน',
     ]);
-    this.table?.clear().rows.add(rows).draw();
+    if (!this.table) return;
+
+    this.table.clear().rows.add(rows).draw(false);
+    if (this.hasLoadedUsers && this.restorePage) {
+      this.table.page(this.requestedPage).draw('page');
+      this.restorePage = false;
+    }
   }
 }

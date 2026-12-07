@@ -18,6 +18,7 @@ export class BrandForm implements OnInit {
   public errorMessage = '';
   private brandId: number | null = null;
   private selectedCategoryId = 0;
+  private returnPage: number | null = null;
   public brandForm = new FormGroup({
     category_id: new FormControl(0),
     name: new FormControl(''),
@@ -36,6 +37,11 @@ export class BrandForm implements OnInit {
     this.selectedCategoryId =
       Number.isInteger(selectedCategoryId) && selectedCategoryId > 0 ? selectedCategoryId : 0;
     this.brandForm.patchValue({ category_id: this.selectedCategoryId });
+    const rawPage = this.route.snapshot.queryParamMap.get('page');
+    if (rawPage !== null) {
+      const page = Number(rawPage);
+      if (Number.isSafeInteger(page) && page >= 0) this.returnPage = page;
+    }
 
     this.categoryService.get().subscribe({
       next: (categories) => {
@@ -96,7 +102,10 @@ export class BrandForm implements OnInit {
 
   cancel(): void {
     void this.router.navigate(['/admin/brand-list'], {
-      queryParams: { selectedCategoryId: this.selectedCategoryId || null },
+      queryParams: {
+        selectedCategoryId: this.selectedCategoryId || null,
+        ...(this.returnPage === null ? {} : { page: this.returnPage }),
+      },
     });
   }
 }

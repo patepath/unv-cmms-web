@@ -28,6 +28,7 @@ export class UserForm implements OnInit {
   public passwordMessage = '';
   public isChangingPassword = false;
   public userId: number | null = null;
+  private returnPage: number | null = null;
   @ViewChild('passwordDialog') private passwordDialog?: ElementRef<HTMLDialogElement>;
   public readonly passwordForm = new FormGroup({
     password: new FormControl('', { nonNullable: true }),
@@ -58,6 +59,12 @@ export class UserForm implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    const rawPage = this.route.snapshot.queryParamMap.get('page');
+    if (rawPage !== null) {
+      const page = Number(rawPage);
+      if (Number.isSafeInteger(page) && page >= 0) this.returnPage = page;
+    }
+
     const rawId = this.route.snapshot.queryParamMap.get('id');
     if (rawId === null) return;
     const id = Number(rawId);
@@ -121,7 +128,13 @@ export class UserForm implements OnInit {
   }
 
   public cancel(): void {
-    void this.router.navigate(['/admin/user-list']);
+    if (this.returnPage === null) {
+      void this.router.navigate(['/admin/user-list']);
+      return;
+    }
+    void this.router.navigate(['/admin/user-list'], {
+      queryParams: { page: this.returnPage },
+    });
   }
 
   public openPasswordDialog(): void {

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { UserService } from '../../services/user.service';
@@ -17,10 +17,13 @@ describe('User list', () => {
     destroy: ReturnType<typeof vi.fn>;
     on: ReturnType<typeof vi.fn>;
     row: ReturnType<typeof vi.fn>;
+    page: ReturnType<typeof vi.fn>;
   };
   let dataTable: ReturnType<typeof vi.fn>;
+  let currentPage: number;
 
   beforeEach(async () => {
+    currentPage = 0;
     table = {
       clear: vi.fn(),
       rows: { add: vi.fn() },
@@ -28,6 +31,11 @@ describe('User list', () => {
       destroy: vi.fn(),
       on: vi.fn(),
       row: vi.fn().mockReturnValue({ index: () => 0 }),
+      page: vi.fn((page?: number) => {
+        if (page === undefined) return currentPage;
+        currentPage = page;
+        return table;
+      }),
     };
     table.clear.mockReturnValue(table);
     table.rows.add.mockReturnValue(table);
@@ -40,7 +48,14 @@ describe('User list', () => {
     get = vi.fn().mockReturnValue(of(users));
     await TestBed.configureTestingModule({
       imports: [User],
-      providers: [provideRouter([]), { provide: UserService, useValue: { get } }],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ page: '1' }) } },
+        },
+        { provide: UserService, useValue: { get } },
+      ],
     }).compileComponents();
   });
 
@@ -51,16 +66,21 @@ describe('User list', () => {
     const fixture = TestBed.createComponent(User);
     fixture.detectChanges();
 
+    expect(currentPage).toBe(1);
     expect(table.rows.add).toHaveBeenLastCalledWith([
       ['<user>', 'ชื่อ ทดสอบ', 'Technician', 'ไม่ใช้งาน'],
     ]);
     expect(dataTable.mock.calls[0][0].columnDefs).toEqual([
       { targets: '_all', render: 'text-renderer' },
+      { targets: [0], width: '12em' },
+      { targets: [3], width: '8em', className: 'dt-center' },
     ]);
     const click = table.on.mock.calls.find((call) => call[0] === 'click')?.[2];
     expect(click).toBeDefined();
     click({ currentTarget: document.createElement('tr') });
-    expect(navigate).toHaveBeenCalledWith(['/admin/user-form'], { queryParams: { id: 8 } });
+    expect(navigate).toHaveBeenCalledWith(['/admin/user-form'], {
+      queryParams: { id: 8, page: 1 },
+    });
     fixture.destroy();
     expect(table.destroy).toHaveBeenCalledOnce();
   });

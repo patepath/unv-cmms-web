@@ -3,6 +3,7 @@ import {
   ChangeDetectorRef,
   ChangeDetectionStrategy,
   Component,
+  OnDestroy,
   OnInit,
 } from '@angular/core';
 import { Brand, Category, DataTable } from '../../interface';
@@ -13,6 +14,18 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 declare let $: any;
 
+interface BrandTable {
+  clear(): BrandTable;
+  rows: { add(rows: string[][]): BrandTable };
+  draw(resetPaging?: boolean | 'page'): BrandTable;
+  destroy(): void;
+  page(): number;
+  page(page: number): BrandTable;
+  on(event: string, callback: () => void): void;
+  on(event: string, selector: string, callback: (event: Event) => void): void;
+  row(element: EventTarget | null): { index(): number | undefined };
+}
+
 @Component({
   selector: 'app-brand-information',
   imports: [RouterLink],
@@ -20,14 +33,18 @@ declare let $: any;
   styleUrl: './brand-information.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BrandInformation implements OnInit, AfterViewInit {
+export class BrandInformation implements OnInit, AfterViewInit, OnDestroy {
   public dataTable!: DataTable;
   public data!: string[][];
   public categories: Category[] = [];
   public selectedCategoryId = 0;
   public errorMessage = '';
   private tableInitialized = false;
+  private table?: BrandTable;
   private displayedBrands: Brand[] = [];
+  private requestedPage = 0;
+  private hasLoadedBrands = false;
+  private restorePage = true;
 
   constructor(
     private brandService: BrandService,
@@ -49,6 +66,9 @@ export class BrandInformation implements OnInit, AfterViewInit {
     const selectedCategoryId = Number(this.route.snapshot.queryParamMap.get('selectedCategoryId'));
     this.selectedCategoryId =
       Number.isInteger(selectedCategoryId) && selectedCategoryId > 0 ? selectedCategoryId : 0;
+    const rawPage = this.route.snapshot.queryParamMap.get('page');
+    const page = rawPage === null ? 0 : Number(rawPage);
+    this.requestedPage = Number.isSafeInteger(page) && page >= 0 ? page : 0;
 
     this.categoryService.get().subscribe({
       next: (categories) => {
@@ -69,10 +89,12 @@ export class BrandInformation implements OnInit, AfterViewInit {
     this.refreshTable();
   }
 
-  initTable() {
-    let self = this;
+  ngOnDestroy(): void {
+    this.table?.destroy();
+  }
 
-    let table = $('#setting-brand-table').DataTable({
+  initTable() {
+    const table: BrandTable = $('#setting-brand-table').DataTable({
       dom: 'Bfrtip',
       buttons: ['copy', 'csv', 'excel', 'print'],
       columnDefs: [{ target: [0], width: '15em' }],
@@ -95,15 +117,26 @@ export class BrandInformation implements OnInit, AfterViewInit {
       pageLength: 15,
       pagingType: 'full_numbers',
     });
+    this.table = table;
+
+    table.on('page.dt', () => {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { page: table.page() },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    });
 
     table.on('click', 'tbody tr', (event: Event) => {
       const rowIndex = table.row(event.currentTarget).index();
-      const brand = this.displayedBrands[rowIndex];
+      const brand = rowIndex === undefined ? undefined : this.displayedBrands[rowIndex];
       if (brand) {
         void this.router.navigate(['/admin/brand-form'], {
           queryParams: {
             id: brand.id,
             selectedCategoryId: this.selectedCategoryId || null,
+            page: table.page(),
           },
         });
       }
@@ -120,9 +153,11 @@ export class BrandInformation implements OnInit, AfterViewInit {
     const categoryId = Number((event.target as HTMLSelectElement).value);
     this.selectedCategoryId = Number.isInteger(categoryId) && categoryId > 0 ? categoryId : 0;
     this.errorMessage = '';
+    this.requestedPage = 0;
+    this.table?.page(0).draw('page');
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { selectedCategoryId: this.selectedCategoryId || null },
+      queryParams: { selectedCategoryId: this.selectedCategoryId || null, page: 0 },
       replaceUrl: true,
     });
     this.loadBrands();
@@ -136,6 +171,7 @@ export class BrandInformation implements OnInit, AfterViewInit {
 
     request.subscribe({
       next: (brands) => {
+        this.hasLoadedBrands = true;
         this.displayedBrands = [...brands].sort((a, b) => {
           const categoryCompare = (a.category?.name ?? '').localeCompare(
             b.category?.name ?? '',
@@ -157,8 +193,12 @@ export class BrandInformation implements OnInit, AfterViewInit {
   }
 
   private refreshTable(): void {
-    if (this.tableInitialized) {
-      $('#setting-brand-table').DataTable().clear().rows.add(this.data).draw();
+    if (!this.tableInitialized || !this.table) return;
+
+    this.table.clear().rows.add(this.data).draw(false);
+    if (this.hasLoadedBrands && this.restorePage) {
+      this.table.page(this.requestedPage).draw('page');
+      this.restorePage = false;
     }
   }
 }

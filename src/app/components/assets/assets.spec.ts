@@ -9,7 +9,12 @@ import { Assets } from './assets';
 describe('Assets category labels', () => {
   let fixture: ComponentFixture<Assets>;
   const allAssets = new Subject<
-    { id: number; category_id: number; equipment_code: string; buildings: { code: string; name: string }[] }[]
+    {
+      id: number;
+      category_id: number;
+      equipment_code: string;
+      buildings: { code: string; name: string }[];
+    }[]
   >();
   const filteredAsset = { id: 8, category_id: 2, equipment_code: 'GN-001', buildings: [] };
   const assetService = {
@@ -23,10 +28,16 @@ describe('Assets category labels', () => {
   ];
 
   beforeEach(async () => {
+    let currentPage = 0;
     const table = {
       on: vi.fn(),
       clear: vi.fn(),
       rows: { add: vi.fn() },
+      page: vi.fn((page?: number) => {
+        if (page === undefined) return currentPage;
+        currentPage = page;
+        return table;
+      }),
       draw: vi.fn(),
       destroy: vi.fn(),
     };
@@ -61,10 +72,15 @@ describe('Assets category labels', () => {
         { id: number; category_id: number; equipment_code: string; buildings: never[] }[]
       >();
       let rows: string[][] = [];
+      let currentPage = 0;
       const indices = new WeakMap<Element, number>();
       let listener: ((event: MouseEvent) => void) | undefined;
       const table = {
-        on: (event: string, _selector: string, callback: (event: { currentTarget: Element }) => void) => {
+        on: (
+          event: string,
+          _selector: string,
+          callback: (event: { currentTarget: Element }) => void,
+        ) => {
           if (event !== 'click') return;
           listener = (click: MouseEvent) => {
             const target = click.target;
@@ -75,6 +91,11 @@ describe('Assets category labels', () => {
           fixture.nativeElement.querySelector('table').addEventListener('click', listener);
         },
         row: (element: Element) => ({ index: () => indices.get(element) }),
+        page: (page?: number) => {
+          if (page === undefined) return currentPage;
+          currentPage = page;
+          return table;
+        },
         clear: () => {
           rows = [];
           return table;
@@ -101,12 +122,13 @@ describe('Assets category labels', () => {
           return table;
         },
         destroy: () => {
-          if (listener) fixture.nativeElement.querySelector('table').removeEventListener('click', listener);
+          if (listener)
+            fixture.nativeElement.querySelector('table').removeEventListener('click', listener);
         },
       };
       vi.stubGlobal('$', () => ({ DataTable: () => table }));
       const params = TestBed.inject(ActivatedRoute).snapshot.queryParamMap;
-      vi.spyOn(params, 'get').mockReturnValue(null);
+      vi.spyOn(params, 'get').mockImplementation((key) => (key === 'page' ? '1' : null));
       assetService.retrieveAssets.mockReturnValue(allAssets);
       assetService.retrieveAssetsByCategory.mockReturnValue(filteredAssets);
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -117,11 +139,12 @@ describe('Assets category labels', () => {
         { id: 2, category_id: 2, equipment_code: 'GN-01', buildings: [] },
       ]);
       fixture.detectChanges();
+      expect(currentPage).toBe(1);
       const body = fixture.nativeElement.querySelector('tbody') as HTMLTableSectionElement;
       expect(body.querySelectorAll('tr')).toHaveLength(2);
       (body.querySelector('td') as HTMLTableCellElement).click();
       expect(navigate).toHaveBeenLastCalledWith(['/admin/asset-form'], {
-        queryParams: { id: 2, selectedCategoryId: null },
+        queryParams: { id: 2, selectedCategoryId: null, page: 1 },
       });
 
       const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
@@ -132,7 +155,7 @@ describe('Assets category labels', () => {
       expect(body.querySelectorAll('tr')).toHaveLength(1);
       (body.querySelector('td') as HTMLTableCellElement).click();
       expect(navigate).toHaveBeenLastCalledWith(['/admin/asset-form'], {
-        queryParams: { id: 9, selectedCategoryId: 2 },
+        queryParams: { id: 9, selectedCategoryId: 2, page: 0 },
       });
       fixture.destroy();
     });
@@ -159,7 +182,9 @@ describe('Assets category labels', () => {
       filteredAsset,
     ]);
     fixture.detectChanges();
-    const options = fixture.nativeElement.querySelectorAll('option') as NodeListOf<HTMLOptionElement>;
+    const options = fixture.nativeElement.querySelectorAll(
+      'option',
+    ) as NodeListOf<HTMLOptionElement>;
     expect(Array.from(options, (option) => option.textContent?.trim())).toEqual([
       'ทุกหมวดหมู่',
       'หม้อแปลง (A, LONG, PU, SP, TP)',

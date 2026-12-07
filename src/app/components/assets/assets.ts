@@ -19,8 +19,11 @@ declare let $: any;
 interface AssetTable {
   clear(): AssetTable;
   rows: { add(rows: string[][]): AssetTable };
-  draw(): AssetTable;
+  draw(resetPaging?: boolean | 'page'): AssetTable;
   destroy(): void;
+  page(): number;
+  page(page: number): AssetTable;
+  on(event: string, callback: () => void): void;
   on(event: string, selector: string, callback: (event: Event) => void): void;
   row(element: EventTarget | null): { index(): number | undefined };
 }
@@ -47,6 +50,9 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
   private assetLoadSequence = 0;
   private prefixLoadSequence = 0;
   private categoryPrefixes = new Map<number, string[]>();
+  private requestedPage = 0;
+  private hasLoadedAssets = false;
+  private restorePage = true;
 
   constructor(
     private assetService: AssetService,
@@ -86,6 +92,9 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
     const selectedCategoryId = Number(this.route.snapshot.queryParamMap.get('selectedCategoryId'));
     this.selectedCategoryId =
       Number.isInteger(selectedCategoryId) && selectedCategoryId > 0 ? selectedCategoryId : 0;
+    const rawPage = this.route.snapshot.queryParamMap.get('page');
+    const page = rawPage === null ? 0 : Number(rawPage);
+    this.requestedPage = Number.isSafeInteger(page) && page >= 0 ? page : 0;
     this.categoryService.get().subscribe({
       next: (categories) => {
         this.categories = categories;
@@ -113,7 +122,8 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
     this.categoryAssetsRequest = this.assetService.retrieveAssets().subscribe({
       next: (assets) => {
         if (prefixSequence === this.prefixLoadSequence) this.updateCategoryPrefixes(assets);
-        if (showInitialAssets && assetSequence === this.assetLoadSequence) this.setAssetRows(assets);
+        if (showInitialAssets && assetSequence === this.assetLoadSequence)
+          this.setAssetRows(assets);
         this.changeDetector.markForCheck();
       },
       error: (error: HttpErrorResponse) => {
@@ -197,6 +207,15 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
     });
     this.table = table;
 
+    table.on('page.dt', () => {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { page: table.page() },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    });
+
     table.on('mouseover', 'tr', function (this: any) {
       $(this).css('cursor', 'pointer');
       $(this).css('font-weight', 'bold');
@@ -214,6 +233,7 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
           queryParams: {
             id: asset.id,
             selectedCategoryId: this.selectedCategoryId || null,
+            page: table.page(),
           },
         });
       }
@@ -222,6 +242,7 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
 
   private setAssetRows(assets: Asset[]): void {
     this.assets = assets;
+    this.hasLoadedAssets = true;
     this.applyCategoryFilter();
   }
 
@@ -229,9 +250,11 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
     const categoryId = Number((event.target as HTMLSelectElement).value);
     this.selectedCategoryId = Number.isNaN(categoryId) ? 0 : categoryId;
     this.errorMessage = '';
+    this.requestedPage = 0;
+    this.table?.page(0).draw('page');
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { selectedCategoryId: this.selectedCategoryId || null },
+      queryParams: { selectedCategoryId: this.selectedCategoryId || null, page: 0 },
       replaceUrl: true,
     });
     this.loadAssets();
@@ -266,6 +289,12 @@ export class Assets implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
-    this.table?.clear().rows.add(this.data).draw();
+    if (!this.table) return;
+
+    this.table.clear().rows.add(this.data).draw(false);
+    if (this.hasLoadedAssets && this.restorePage) {
+      this.table.page(this.requestedPage).draw('page');
+      this.restorePage = false;
+    }
   }
 }

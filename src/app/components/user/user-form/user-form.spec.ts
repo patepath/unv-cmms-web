@@ -46,6 +46,7 @@ describe('UserForm', () => {
   });
 
   it('creates trimmed user data and returns to the list', () => {
+    route.snapshot.queryParamMap = convertToParamMap({ page: '2' });
     const navigate = vi.mocked(TestBed.inject(Router).navigate);
     const fixture = TestBed.createComponent(UserForm);
     fixture.detectChanges();
@@ -67,7 +68,9 @@ describe('UserForm', () => {
       isActive: false,
       password: 'secret',
     });
-    expect(navigate).toHaveBeenCalledWith(['/admin/user-list']);
+    expect(navigate).toHaveBeenCalledWith(['/admin/user-list'], {
+      queryParams: { page: 2 },
+    });
   });
 
   it('loads and updates an existing user, including inactive status', () => {
