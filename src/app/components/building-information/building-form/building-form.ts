@@ -13,7 +13,8 @@ import { BuildingService } from '../../../services/building.service';
 export class BuildingForm implements OnInit {
   public isSaving = false;
   public errorMessage = '';
-  private originalCode: string | null = null;
+  private originalId: number | null = null;
+  private returnPage: number | null = null;
   public buildingForm = new FormGroup({
     code: new FormControl(''),
     name: new FormControl(''),
@@ -27,13 +28,27 @@ export class BuildingForm implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    const code = this.route.snapshot.queryParamMap.get('code')?.trim();
-    if (!code) {
+    const rawPage = this.route.snapshot.queryParamMap.get('page');
+    if (rawPage !== null) {
+      const page = Number(rawPage);
+      if (Number.isSafeInteger(page) && page >= 0) {
+        this.returnPage = page;
+      }
+    }
+
+    const rawId = this.route.snapshot.queryParamMap.get('id');
+    if (rawId === null) {
       return;
     }
 
-    this.originalCode = code;
-    this.buildingService.getByCode(code).subscribe({
+    const id = Number(rawId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      this.errorMessage = 'รหัสอาคารไม่ถูกต้อง';
+      return;
+    }
+
+    this.originalId = id;
+    this.buildingService.getById(id).subscribe({
       next: (building) => {
         this.buildingForm.patchValue({
           code: building.code,
@@ -61,9 +76,9 @@ export class BuildingForm implements OnInit {
       name: value.name?.trim() ?? '',
     };
     const request =
-      this.originalCode === null
+      this.originalId === null
         ? this.buildingService.create(draft)
-        : this.buildingService.update(this.originalCode, draft);
+        : this.buildingService.updateById(this.originalId, draft);
 
     request.subscribe({
       next: () => this.cancel(),
@@ -76,6 +91,8 @@ export class BuildingForm implements OnInit {
   }
 
   cancel(): void {
-    void this.router.navigate(['/admin/building-list']);
+    void this.router.navigate(['/admin/building-list'], {
+      queryParams: this.returnPage === null ? {} : { page: this.returnPage },
+    });
   }
 }

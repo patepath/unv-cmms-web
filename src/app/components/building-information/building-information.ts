@@ -1,15 +1,27 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { AfterViewInit, ChangeDetectorRef, ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
+import {
+  AfterViewInit,
+  ChangeDetectorRef,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnDestroy,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Building, DataTable } from '../../interface';
 import { BuildingService } from '../../services/building.service';
 
 interface BuildingTable {
   clear(): BuildingTable;
   rows: { add(rows: string[][]): BuildingTable };
-  draw(resetPaging?: boolean): BuildingTable;
+  draw(resetPaging?: boolean | 'page'): BuildingTable;
   destroy(): void;
+  page(): number;
+  page(page: number): BuildingTable;
+  on(event: string, callback: () => void): void;
   on(event: string, selector: string, callback: (event: Event) => void): void;
   row(element: EventTarget | null): { index(): number | undefined };
 }
@@ -30,6 +42,9 @@ export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private table?: BuildingTable;
   private deletingId: number | null = null;
+  private requestedPage = 0;
+  private hasLoadedBuildings = false;
+  private restorePage = true;
   public errorMessage = '';
   public buildings: Building[] = [];
   public readonly dataTable: DataTable = {
@@ -40,11 +55,15 @@ export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
 
   constructor(
     private buildingService: BuildingService,
+    private route: ActivatedRoute,
     private router: Router,
     private changeDetector: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
+    const rawPage = this.route.snapshot.queryParamMap.get('page');
+    const page = rawPage === null ? 0 : Number(rawPage);
+    this.requestedPage = Number.isSafeInteger(page) && page >= 0 ? page : 0;
     this.search();
   }
 
@@ -74,7 +93,16 @@ export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
     });
 
     this.table = table;
-    
+
+    table.on('page.dt', () => {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { page: table.page() },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    });
+
     table.on('click', 'tbody tr', (event: Event) => {
       const index = table.row(event.currentTarget).index();
       const building = index === undefined ? undefined : this.buildings[index];
@@ -88,7 +116,7 @@ export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
       }
 
       void this.router.navigate(['/admin/building-form'], {
-        queryParams: { code: building.code },
+        queryParams: { id: building.id, page: table.page() },
       });
     });
 
@@ -100,40 +128,52 @@ export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
   }
 
   public search(): void {
-    this.buildingService.get().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (buildings) => {
-        this.buildings = buildings;
-        this.errorMessage = '';
-        this.refreshTable();
-        this.changeDetector.markForCheck();
-      },
-      error: (error: HttpErrorResponse) => {
-        this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดข้อมูลอาคารได้';
-        this.changeDetector.markForCheck();
-      },
-    });
+    this.buildingService
+      .get()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (buildings) => {
+          this.buildings = buildings;
+          this.hasLoadedBuildings = true;
+          this.errorMessage = '';
+          this.refreshTable();
+          this.changeDetector.markForCheck();
+        },
+        error: (error: HttpErrorResponse) => {
+          this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดข้อมูลอาคารได้';
+          this.changeDetector.markForCheck();
+        },
+      });
   }
 
   private deleteBuilding(building: Building): void {
     if (this.deletingId !== null) return;
-    if (!confirm(`ยืนยันการลบอาคาร ${building.code} - ${building.name}? อาคารจะถูกซ่อนแต่ข้อมูลยังคงอยู่`)) return;
+    if (
+      !confirm(
+        `ยืนยันการลบอาคาร ${building.code} - ${building.name}? อาคารจะถูกซ่อนแต่ข้อมูลยังคงอยู่`,
+      )
+    )
+      return;
     this.deletingId = building.id;
     this.errorMessage = '';
     this.refreshTable();
-    this.buildingService.delete(building.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.buildings = this.buildings.filter((item) => item.id !== building.id);
-        this.deletingId = null;
-        this.refreshTable();
-        this.changeDetector.markForCheck();
-      },
-      error: (error: HttpErrorResponse) => {
-        this.deletingId = null;
-        this.errorMessage = error.error?.error ?? 'ไม่สามารถลบอาคารได้';
-        this.refreshTable();
-        this.changeDetector.markForCheck();
-      },
-    });
+    this.buildingService
+      .delete(building.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.buildings = this.buildings.filter((item) => item.id !== building.id);
+          this.deletingId = null;
+          this.refreshTable();
+          this.changeDetector.markForCheck();
+        },
+        error: (error: HttpErrorResponse) => {
+          this.deletingId = null;
+          this.errorMessage = error.error?.error ?? 'ไม่สามารถลบอาคารได้';
+          this.refreshTable();
+          this.changeDetector.markForCheck();
+        },
+      });
   }
 
   private refreshTable(): void {
@@ -142,6 +182,13 @@ export class BuildingInformation implements OnInit, AfterViewInit, OnDestroy {
       building.name,
       `<button type="button" class="delete-building"${this.deletingId !== null ? ' disabled' : ''}>ลบ</button>`,
     ]);
-    this.table?.clear().rows.add(this.dataTable.dataRows).draw(false);
+
+    if (!this.table) return;
+
+    this.table.clear().rows.add(this.dataTable.dataRows).draw(false);
+    if (this.hasLoadedBuildings && this.restorePage) {
+      this.table.page(this.requestedPage).draw('page');
+      this.restorePage = false;
+    }
   }
 }

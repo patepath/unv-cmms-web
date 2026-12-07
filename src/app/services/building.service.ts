@@ -18,6 +18,10 @@ export class BuildingService {
     return this.http.get<Building>(`${environment.apiUrl}/building/${encodeURIComponent(code)}`);
   }
 
+  getById(id: number): Observable<Building> {
+    return this.http.get<Building>(`${environment.apiUrl}/building/id/${id}`);
+  }
+
   create(building: Pick<Building, 'code' | 'name'>): Observable<Building> {
     return this.http.post<Building>(`${environment.apiUrl}/building/`, building);
   }
@@ -27,6 +31,10 @@ export class BuildingService {
       `${environment.apiUrl}/building/${encodeURIComponent(originalCode)}`,
       building,
     );
+  }
+
+  updateById(id: number, building: Pick<Building, 'code' | 'name'>): Observable<Building> {
+    return this.http.put<Building>(`${environment.apiUrl}/building/id/${id}`, building);
   }
 
   delete(id: number): Observable<{ message: string }> {

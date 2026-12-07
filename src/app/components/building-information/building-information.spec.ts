@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { BuildingService } from '../../services/building.service';
@@ -13,25 +13,54 @@ describe('Building deletion', () => {
   ];
   const service = { get: vi.fn(), delete: vi.fn() };
   let navigate: ReturnType<typeof vi.spyOn>;
+  let setTablePage: (page: number) => void;
+  let getTablePage: () => number;
+  let notifyPageChange: (() => void) | undefined;
 
   beforeEach(async () => {
     let rows: string[][] = [];
+    let currentPage = 0;
+    setTablePage = (page) => {
+      currentPage = page;
+    };
+    getTablePage = () => currentPage;
     const indices = new WeakMap<Element, number>();
     let listener: ((event: MouseEvent) => void) | undefined;
     const table = {
-      on: (_event: string, _selector: string, callback: (event: Event) => void) => {
+      on: (
+        event: string,
+        selectorOrCallback: string | (() => void),
+        callback?: (event: Event) => void,
+      ) => {
+        if (typeof selectorOrCallback === 'function') {
+          notifyPageChange = selectorOrCallback;
+          return;
+        }
         listener = (event: MouseEvent) => {
           const row = (event.target as Element).closest('tbody tr');
           if (row) {
             Object.defineProperty(event, 'currentTarget', { configurable: true, value: row });
-            callback(event);
+            callback?.(event);
           }
         };
         fixture.nativeElement.querySelector('table').addEventListener('click', listener);
       },
       row: (element: Element) => ({ index: () => indices.get(element) }),
-      clear: () => { rows = []; return table; },
-      rows: { add: (values: string[][]) => { rows = values; return table; } },
+      page: (page?: number) => {
+        if (page === undefined) return currentPage;
+        currentPage = page;
+        return table;
+      },
+      clear: () => {
+        rows = [];
+        return table;
+      },
+      rows: {
+        add: (values: string[][]) => {
+          rows = values;
+          return table;
+        },
+      },
       draw: () => {
         const body = fixture.nativeElement.querySelector('tbody') as HTMLTableSectionElement;
         body.replaceChildren();
@@ -49,7 +78,8 @@ describe('Building deletion', () => {
         return table;
       },
       destroy: () => {
-        if (listener) fixture.nativeElement.querySelector('table').removeEventListener('click', listener);
+        if (listener)
+          fixture.nativeElement.querySelector('table').removeEventListener('click', listener);
       },
     };
     const jquery = Object.assign(() => ({ DataTable: () => table }), {
@@ -60,7 +90,14 @@ describe('Building deletion', () => {
     service.delete.mockReset();
     await TestBed.configureTestingModule({
       imports: [BuildingInformation],
-      providers: [provideRouter([]), { provide: BuildingService, useValue: service }],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ page: '1' }) } },
+        },
+        { provide: BuildingService, useValue: service },
+      ],
     }).compileComponents();
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     fixture = TestBed.createComponent(BuildingInformation);
@@ -78,14 +115,29 @@ describe('Building deletion', () => {
     service.delete.mockReturnValue(response);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const firstRow = fixture.nativeElement.querySelector('tbody tr') as HTMLTableRowElement;
+    expect(getTablePage()).toBe(1);
+    setTablePage(2);
+    notifyPageChange?.();
+    expect(navigate).toHaveBeenCalledWith([], {
+      relativeTo: TestBed.inject(ActivatedRoute),
+      queryParams: { page: 2 },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    navigate.mockClear();
     (firstRow.querySelector('td') as HTMLTableCellElement).click();
-    expect(navigate).toHaveBeenCalledWith(['/admin/building-form'], { queryParams: { code: 'B2' } });
+    expect(navigate).toHaveBeenCalledWith(['/admin/building-form'], {
+      queryParams: { id: 2, page: 2 },
+    });
     navigate.mockClear();
     (firstRow.querySelector('button') as HTMLButtonElement).click();
     expect(service.delete).toHaveBeenCalledWith(2);
     expect(navigate).not.toHaveBeenCalled();
-    expect(Array.from(fixture.nativeElement.querySelectorAll('tbody button') as NodeListOf<HTMLButtonElement>)
-      .every((button) => button.disabled)).toBe(true);
+    expect(
+      Array.from(
+        fixture.nativeElement.querySelectorAll('tbody button') as NodeListOf<HTMLButtonElement>,
+      ).every((button) => button.disabled),
+    ).toBe(true);
     response.next({ message: 'deleted' });
     response.complete();
     fixture.detectChanges();
@@ -101,9 +153,13 @@ describe('Building deletion', () => {
     service.delete.mockReturnValue(throwError(() => ({ error: { error: 'ลบไม่สำเร็จ' } })));
     (fixture.nativeElement.querySelector('tbody button') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('ลบไม่สำเร็จ');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain(
+      'ลบไม่สำเร็จ',
+    );
     expect(fixture.nativeElement.querySelectorAll('tbody tr')).toHaveLength(2);
-    expect((fixture.nativeElement.querySelector('tbody button') as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (fixture.nativeElement.querySelector('tbody button') as HTMLButtonElement).disabled,
+    ).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
   });
 });
