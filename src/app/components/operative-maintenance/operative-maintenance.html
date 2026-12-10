@@ -151,14 +151,25 @@
 
             <label>
               เวลาเริ่มต้น
-              <input type="time" formControlName="startTime" />
+              <input type="time" formControlName="startTime" [max]="latestStartTime" />
             </label>
 
             <label>
               เวลาสิ้นสุด
-              <input type="time" formControlName="endTime" />
+              <input
+                type="time"
+                formControlName="endTime"
+                [min]="eventForm.controls.startTime.value"
+              />
             </label>
           </div>
+          @if (eventForm.controls.startTime.hasError('startTimePastLimit')) {
+            <div class="error-banner" role="alert">
+              เวลาเริ่มต้นต้องไม่เกิน 22:59 เพื่อให้งานสิ้นสุดภายในวันเดียวกัน
+            </div>
+          } @else if (eventForm.hasError('invalidTimeRange')) {
+            <div class="error-banner" role="alert">เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น</div>
+          }
 
           <label>
             รายละเอียดงาน

@@ -179,6 +179,33 @@ describe('OmPhoneForm', () => {
     expect(fixture.nativeElement.querySelector('.gps-card')).not.toBeNull();
   });
 
+  it('updates and validates same-day start and end times', () => {
+    button('เพิ่มงาน OM').click();
+    fixture.detectChanges();
+    const form = fixture.componentInstance['form'];
+    form.controls.details.setValue('ตรวจเครื่อง');
+    form.controls.startTime.setValue('10:30');
+    expect(form.controls.endTime.value).toBe('11:30');
+    expect(form.hasError('invalidTimeRange')).toBe(false);
+
+    form.controls.endTime.setValue('10:30');
+    fixture.detectChanges();
+    expect(form.hasError('invalidTimeRange')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น');
+    fixture.componentInstance['save']();
+    expect(service.create).not.toHaveBeenCalled();
+    form.controls.endTime.setValue('10:31');
+    expect(form.hasError('invalidTimeRange')).toBe(false);
+
+    form.controls.startTime.setValue('22:59');
+    expect(form.controls.endTime.value).toBe('23:59');
+    form.controls.startTime.setValue('23:00');
+    fixture.detectChanges();
+    expect(form.controls.startTime.hasError('startTimePastLimit')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('เวลาเริ่มต้นต้องไม่เกิน 22:59');
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
   it('defaults to today and uses the selected local date for listing and creating jobs', () => {
     expect((fixture.nativeElement.querySelector('#om-selected-date') as HTMLInputElement).value)
       .toBe(localDate(today));

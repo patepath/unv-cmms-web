@@ -73,6 +73,31 @@ describe('OperativeMaintenance completed jobs', () => {
     return fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance;
   }
 
+  it('updates and validates same-day start and end times', () => {
+    fixture.componentInstance['openForm']();
+    const form = fixture.componentInstance['eventForm'];
+    form.patchValue({ assetId: 1, details: 'ตรวจเครื่อง' });
+    form.controls.startTime.setValue('10:30');
+    expect(form.controls.endTime.value).toBe('11:30');
+    expect(form.hasError('invalidTimeRange')).toBe(false);
+
+    form.controls.endTime.setValue('10:30');
+    fixture.detectChanges();
+    expect(form.hasError('invalidTimeRange')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น');
+    fixture.componentInstance['saveEvent']();
+    expect(create).not.toHaveBeenCalled();
+    form.controls.endTime.setValue('10:31');
+    expect(form.hasError('invalidTimeRange')).toBe(false);
+
+    form.controls.startTime.setValue('22:59');
+    expect(form.controls.endTime.value).toBe('23:59');
+    form.controls.startTime.setValue('23:00');
+    fixture.detectChanges();
+    expect(form.controls.startTime.hasError('startTimePastLimit')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('เวลาเริ่มต้นต้องไม่เกิน 22:59');
+  });
+
   it('creates an OM job and opens its work completion section', () => {
     const active = { ...record, isCompleted: false };
     create.mockReturnValue(of(active));

@@ -1,5 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ViewChild, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ViewChild,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Asset, equipmentGpsFromState, GpsCoordinates, ServiceRecord } from '../../interface';
@@ -7,6 +15,12 @@ import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { ServiceRecordService } from '../../services/service-record.service';
 import { WorkCompletion } from '../work-completion/work-completion';
+import {
+  latestSameDayStartTime,
+  oneHourLater,
+  sameDayStartTimeValidator,
+  sameDayTimeRangeValidator,
+} from '../operative-maintenance/om-time-range';
 
 @Component({
   selector: 'app-om-phone-form',
@@ -20,6 +34,7 @@ export class OmPhoneForm {
   protected readonly router = inject(Router);
   protected readonly auth = inject(AuthService);
   private readonly formBuilder = inject(FormBuilder);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly assetService = inject(AssetService);
   private readonly serviceRecordService = inject(ServiceRecordService);
   @ViewChild(WorkCompletion) private workCompletion?: WorkCompletion;
@@ -41,14 +56,24 @@ export class OmPhoneForm {
   protected readonly successMessage = signal('');
   protected readonly equipmentGps: GpsCoordinates | null;
 
-  protected readonly form = this.formBuilder.nonNullable.group({
-    date: [this.localDate(new Date()), Validators.required],
-    startTime: ['08:00', Validators.required],
-    endTime: ['09:00', Validators.required],
-    details: ['', [Validators.required, Validators.maxLength(1000)]],
-  });
+  protected readonly form = this.formBuilder.nonNullable.group(
+    {
+      date: [this.localDate(new Date()), Validators.required],
+      startTime: ['08:00', [Validators.required, sameDayStartTimeValidator]],
+      endTime: ['09:00', Validators.required],
+      details: ['', [Validators.required, Validators.maxLength(1000)]],
+    },
+    { validators: [sameDayTimeRangeValidator] },
+  );
+  protected readonly latestStartTime = latestSameDayStartTime;
 
   constructor() {
+    this.form.controls.startTime.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((startTime) => {
+        const endTime = oneHourLater(startTime);
+        if (endTime) this.form.controls.endTime.setValue(endTime);
+      });
     const equipmentCode =
       this.route.snapshot.queryParamMap.get('equipmentCode')?.trim() ??
       this.route.snapshot.paramMap.get('equipmentCode')?.trim() ??

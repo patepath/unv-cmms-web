@@ -22,10 +22,6 @@
   cursor: pointer;
 }
 
-.refresh-button:disabled {
-  cursor: wait;
-}
-
 .overview-message {
   padding: 20px;
   border-radius: 10px;
@@ -41,7 +37,6 @@
 .legend-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
 }
 
 .section-kicker {
@@ -62,6 +57,7 @@ p {
 .chart-note {
   color: #9aa69f;
   font-size: 11px;
+  margin-bottom: 0;
 }
 
 .metric-grid {
@@ -84,14 +80,17 @@ p {
   padding: 18px 20px;
 }
 
-.metric-label {
+.metric-label,
+.category-axis-title,
+.category-axis-label,
+.trend-axis-title,
+.legend-row {
   color: #73817b;
   font-size: 11px;
 }
 
 .metric-card > strong {
   font-size: 28px;
-  letter-spacing: -0.03em;
 }
 
 .metric-change {
@@ -119,6 +118,7 @@ p {
 }
 
 .chart-heading {
+  justify-content: space-between;
   margin-bottom: 24px;
 }
 
@@ -158,10 +158,6 @@ h3 {
   stroke: #e7ece8;
 }
 
-.donut-segment {
-  stroke-linecap: butt;
-}
-
 .donut-chart > strong {
   position: absolute;
   inset: 0;
@@ -172,7 +168,6 @@ h3 {
 }
 
 .donut-chart > strong small {
-  display: inline;
   font-size: 14px;
 }
 
@@ -185,8 +180,6 @@ h3 {
 .legend-row {
   justify-content: flex-start;
   gap: 8px;
-  color: #73817b;
-  font-size: 11px;
 }
 
 .legend-row strong {
@@ -195,21 +188,9 @@ h3 {
 }
 
 .legend-dot {
-  width: 8px;
   height: 8px;
   flex: 0 0 8px;
   border-radius: 50%;
-}
-
-.category-empty {
-  margin-top: 20px;
-}
-
-.category-axis-title,
-.category-axis-label,
-.trend-axis-title {
-  color: #73817b;
-  font-size: 11px;
 }
 
 .category-axis-title,
@@ -286,20 +267,19 @@ h3 {
   bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
-  color: #17231f;
+  font-size: 11px;
+}
+
+.category-label,
+.trend-details {
+  color: #4e5c56;
   font-size: 11px;
 }
 
 .category-label {
   display: block;
   padding: 8px 6px 0;
-  color: #4e5c56;
-  font-size: 11px;
   overflow-wrap: anywhere;
-}
-
-.chart-note {
-  margin-bottom: 0;
 }
 
 .trend-value {
@@ -308,9 +288,13 @@ h3 {
   font-weight: 750;
 }
 
+.metric-change,
+.trend-value small {
+  font-size: 10px;
+}
+
 .trend-value small {
   color: #9aa69f;
-  font-size: 10px;
   font-weight: 500;
 }
 
@@ -320,38 +304,37 @@ h3 {
   padding: 14px 0;
 }
 
-.line-chart {
-  position: relative;
-}
-
 .line-chart svg {
   display: block;
   width: 100%;
   height: 210px;
 }
 
-.grid-line {
+.grid-line,
+.donut-track {
   stroke: #e7ece8;
+}
+
+.grid-line {
   stroke-dasharray: 4 5;
-  stroke-width: 1;
 }
 
 .trend-area {
   fill: rgb(250 70 22 / 10%);
-  stroke: none;
+}
+
+.trend-line,
+.trend-point {
+  stroke: #fa4616;
 }
 
 .trend-line {
   fill: none;
-  stroke: #fa4616;
-  stroke-linecap: round;
-  stroke-linejoin: round;
   stroke-width: 3;
 }
 
 .trend-point {
   fill: white;
-  stroke: #fa4616;
   stroke-width: 1.5;
 }
 
@@ -375,23 +358,6 @@ h3 {
 
 .trend-details {
   margin-top: 16px;
-  color: #4e5c56;
-  font-size: 11px;
-}
-
-.trend-details summary {
-  cursor: pointer;
-}
-
-.trend-details table {
-  margin-top: 8px;
-  border-collapse: collapse;
-}
-
-.trend-details th,
-.trend-details td {
-  padding: 4px 16px 4px 0;
-  text-align: left;
 }
 
 @media (max-width: 760px) {

@@ -18,6 +18,12 @@ import { AuthService } from '../../services/auth.service';
 import { ServiceRecordClosure } from '../../services/service-record-closure.service';
 import { ServiceRecordService } from '../../services/service-record.service';
 import { WorkCompletion } from '../work-completion/work-completion';
+import {
+  latestSameDayStartTime,
+  oneHourLater,
+  sameDayStartTimeValidator,
+  sameDayTimeRangeValidator,
+} from './om-time-range';
 
 type CalendarView = 'week' | 'month';
 
@@ -68,13 +74,17 @@ export class OperativeMaintenance {
   protected readonly editingRecordId = signal<number | null>(null);
   protected readonly editingRecordCompleted = signal(false);
 
-  protected readonly eventForm = this.formBuilder.nonNullable.group({
-    assetId: [0, Validators.min(1)],
-    date: [this.dateKey(new Date()), Validators.required],
-    startTime: ['08:00', Validators.required],
-    endTime: ['09:00', Validators.required],
-    details: ['', [Validators.required, Validators.maxLength(300)]],
-  });
+  protected readonly eventForm = this.formBuilder.nonNullable.group(
+    {
+      assetId: [0, Validators.min(1)],
+      date: [this.dateKey(new Date()), Validators.required],
+      startTime: ['08:00', [Validators.required, sameDayStartTimeValidator]],
+      endTime: ['09:00', Validators.required],
+      details: ['', [Validators.required, Validators.maxLength(300)]],
+    },
+    { validators: [sameDayTimeRangeValidator] },
+  );
+  protected readonly latestStartTime = latestSameDayStartTime;
 
   protected readonly calendarTitle = computed(() =>
     new Intl.DateTimeFormat('th-TH', {
@@ -123,6 +133,12 @@ export class OperativeMaintenance {
   });
 
   constructor() {
+    this.eventForm.controls.startTime.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((startTime) => {
+        const endTime = oneHourLater(startTime);
+        if (endTime) this.eventForm.controls.endTime.setValue(endTime);
+      });
     const date = this.route.snapshot.queryParamMap.get('date');
     if (date && this.validDateKey(date)) {
       this.selectedDate.set(date);
