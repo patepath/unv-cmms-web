@@ -40,14 +40,18 @@ export type PMChecklist = {
 
 export type GpsCoordinates = { latitude: number; longitude: number };
 
-export function equipmentGpsFromState(state: unknown, equipmentCode: string): GpsCoordinates | null {
+export function equipmentGpsFromState(
+  state: unknown,
+  equipmentCode: string,
+): GpsCoordinates | null {
   if (
     !state ||
     typeof state !== 'object' ||
     !('equipmentCode' in state) ||
     state.equipmentCode !== equipmentCode ||
     !('equipmentGps' in state)
-  ) return null;
+  )
+    return null;
   const gps = state.equipmentGps;
   if (
     !gps ||
@@ -174,6 +178,7 @@ export type SpecPaddleWheel = {
   model: string;
   power_rating: string;
   power_unit: string;
+  flow_rate: string;
   rpm_energy_source: string;
 };
 
@@ -194,15 +199,15 @@ export type Asset = {
   model: string;
   unit_number: string;
   spec_transformer_id: number | null;
-  spec_transformer: SpecTransformer;
+  spec_transformer: SpecTransformer | null;
   spec_generator_id: number | null;
-  spec_generator: SpecGenerator;
+  spec_generator: SpecGenerator | null;
   spec_electrical_panel_id: number | null;
-  spec_electrical_panel: SpecElectricalPanel;
+  spec_electrical_panel: SpecElectricalPanel | null;
   spec_fire_alarm_id: number | null;
-  spec_fire_alarm: SpecFireAlarm;
+  spec_fire_alarm: SpecFireAlarm | null;
   spec_pump_id: number | null;
-  spec_pump: SpecPump;
+  spec_pump: SpecPump | null;
   spec_paddle_wheel_id: number | null;
   spec_paddle_wheel: SpecPaddleWheel | null;
   status: string;
