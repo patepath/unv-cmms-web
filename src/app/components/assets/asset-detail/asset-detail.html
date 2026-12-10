@@ -3,12 +3,6 @@
     <div class="large-asset-symbol" aria-hidden="true">
       {{ asset().category.name === 'HVAC' ? '◌' : '▦' }}
     </div>
-
-    <!--
-    <span class="condition" [class]="asset().condition.toLowerCase().replace(' ', '-')">
-      {{ asset().condition }}
-    </span>
-    -->
   </div>
 
   <div class="detail-actions">
@@ -18,8 +12,8 @@
     </button>
   </div>
 
-    <p class="section-kicker">Asset ID: {{ asset().id }}</p>
-    <h3 id="asset-detail-title">{{ asset().asset_tag }}</h3>
+  <p class="section-kicker">Asset ID: {{ asset().id }}</p>
+  <h3 id="asset-detail-title">{{ asset().asset_tag }}</h3>
   <p class="detail-category">{{ asset().category.name }}</p>
 
   <dl class="asset-facts">
@@ -43,6 +37,5 @@
       <dt>Status</dt>
       <dd>{{ asset().status }}</dd>
     </div>
-
   </dl>
 </aside>

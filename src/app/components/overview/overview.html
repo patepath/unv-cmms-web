@@ -118,7 +118,7 @@
               aria-label="กราฟงานสะสมตามหมวดหมู่เครื่องจักร"
             >
               <div class="category-bars" [style.min-width.px]="summary.categoryJobs.length * 96">
-                @for (category of summary.categoryJobs; track category.id) {
+                @for (category of summary.categoryJobs; track category.key) {
                   <div class="category-column">
                     <div class="category-plot">
                       <div
@@ -137,13 +137,13 @@
           <p class="category-axis-label">หมวดหมู่เครื่องจักร</p>
         }
         @if (summary.missingAssetJobs > 0) {
-          <p class="chart-note" role="alert">
-            ไม่รวม {{ summary.missingAssetJobs }} งานที่ไม่ได้ผูกหรือไม่พบเครื่องจักร
+          <p class="chart-note">
+            นับ {{ summary.missingAssetJobs }} งานที่ไม่ได้ผูกหรือไม่พบเครื่องจักรไว้ในหมวดหมู่แยก
           </p>
         }
         @if (summary.missingCategoryJobs > 0) {
-          <p class="chart-note" role="alert">
-            ไม่รวม {{ summary.missingCategoryJobs }} งานที่ไม่พบหมวดหมู่ของเครื่องจักร
+          <p class="chart-note">
+            นับ {{ summary.missingCategoryJobs }} งานที่ไม่พบหมวดหมู่ของเครื่องจักรไว้ในหมวดหมู่แยก
           </p>
         }
       </article>
@@ -157,7 +157,8 @@
           <span class="trend-value">{{ summary.trendTotal }} <small>งาน</small></span>
         </div>
         <p class="chart-note">
-          ตามวันที่กำหนด · Work Order, OM และ PM · ทุกสถานะ · เริ่มนับจากวันที่ 1 มกราคม
+          ตามวันที่กำหนด · Work Order, OM และ PM · ทุกสถานะ · แกนเวลา 1 มกราคม–31 ธันวาคม
+          แสดงข้อมูลถึงวันนี้
         </p>
         <p class="trend-axis-title">จำนวนงานสะสม (งาน)</p>
         <div class="trend-graph">
@@ -195,13 +196,15 @@
             </div>
             <div
               class="axis-labels"
-              [class.single-day]="summary.daily.length === 1"
               aria-hidden="true"
             >
               @for (point of summary.trendLabels; track $index) {
-                <span
-                  >{{ point.label }}<strong>{{ point.count }}</strong></span
-                >
+                <span>
+                  {{ point.label }}
+                  @if (point.count !== null) {
+                    <strong>{{ point.count }}</strong>
+                  }
+                </span>
               }
             </div>
           </div>

@@ -28,7 +28,7 @@ type OverviewData = {
   activeAssets: number;
   yearToDate: number;
   invalidYearDates: number;
-  categoryJobs: { id: number | null; label: string; count: number }[];
+  categoryJobs: { key: string; id: number | null; label: string; count: number }[];
   categoryTotal: number;
   categoryAxisMax: number;
   categoryTicks: number[];
@@ -36,7 +36,7 @@ type OverviewData = {
   missingCategoryJobs: number;
   trendTotal: number;
   daily: { label: string; count: number; x: number; y: number }[];
-  trendLabels: { label: string; count: number }[];
+  trendLabels: { label: string; count: number | null }[];
   trendTicks: number[];
   linePoints: string;
   areaPoints: string;
@@ -120,12 +120,18 @@ export class Overview {
     const dailyCounts = new Map<number, number>();
     const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
     const categoryJobs: OverviewData['categoryJobs'] = categories.map((category) => ({
+      key: `category-${category.id}`,
       id: category.id,
       label: category.name?.trim() || `หมวดหมู่ #${category.id}`,
       count: 0,
     }));
     const categoryById = new Map(categoryJobs.map((category) => [category.id, category]));
-    const uncategorized = { id: null, label: 'ไม่ระบุหมวดหมู่', count: 0 };
+    const uncategorized = {
+      key: 'uncategorized',
+      id: null,
+      label: 'ไม่ระบุหมวดหมู่',
+      count: 0,
+    };
     let missingAssetJobs = 0;
     let missingCategoryJobs = 0;
     let yearToDate = 0;
@@ -188,6 +194,22 @@ export class Overview {
       return slice;
     });
     if (uncategorized.count > 0) categoryJobs.push(uncategorized);
+    if (missingAssetJobs > 0) {
+      categoryJobs.push({
+        key: 'missing-asset',
+        id: null,
+        label: 'ไม่พบเครื่องจักร',
+        count: missingAssetJobs,
+      });
+    }
+    if (missingCategoryJobs > 0) {
+      categoryJobs.push({
+        key: 'missing-category',
+        id: null,
+        label: 'ไม่พบหมวดหมู่',
+        count: missingCategoryJobs,
+      });
+    }
     const categoryTotal = categoryJobs.reduce((total, category) => total + category.count, 0);
     const categoryStep = Math.max(
       1,
@@ -209,19 +231,23 @@ export class Overview {
     }
     const trendStep = Math.max(1, Math.ceil(trendTotal / 4));
     const trendAxisMax = trendStep * 4;
+    const calendarDayCount =
+      (Date.UTC(now.getFullYear() + 1, 0, 1) - Date.UTC(now.getFullYear(), 0, 1)) /
+      86_400_000;
     const daily = days.map((day, index) => ({
       ...day,
-      x: days.length === 1 ? 695 : 5 + (index * 690) / (days.length - 1),
+      x: 5 + (index * 690) / (calendarDayCount - 1),
       y: 190 - (day.count / trendAxisMax) * 170,
     }));
-    const trendLabels =
-      days.length <= 5
-        ? days
-        : Array.from(
-            { length: 5 },
-            (_, index) => days[Math.round((index * (days.length - 1)) / 4)],
-          );
+    const trendLabels = Array.from({ length: 5 }, (_, index) => {
+      const dayIndex = Math.round((index * (calendarDayCount - 1)) / 4);
+      return {
+        label: formatter.format(new Date(yearStart.getFullYear(), 0, 1 + dayIndex)),
+        count: days[dayIndex]?.count ?? null,
+      };
+    });
     const linePoints = daily.map((point) => `${point.x},${point.y}`).join(' ');
+    const lastPoint = daily.at(-1);
     return {
       openOrders: openOrders.length,
       completedPercentage: yearToDate ? (statusCounts.closed / yearToDate) * 100 : null,
@@ -242,7 +268,8 @@ export class Overview {
       trendLabels,
       trendTicks: [4, 3, 2, 1, 0].map((tick) => tick * trendStep),
       linePoints,
-      areaPoints: days.length === 1 ? '' : `${linePoints} 695,190 5,190`,
+      areaPoints:
+        daily.length < 2 || !lastPoint ? '' : `${linePoints} ${lastPoint.x},190 5,190`,
     };
   }
 

@@ -71,6 +71,14 @@ describe('Overview', () => {
     return { serviceDate: date.toISOString(), isCompleted, assetId, workLog };
   }
 
+  function formatDate(date: Date): string {
+    return new Intl.DateTimeFormat('th-TH', {
+      day: 'numeric',
+      month: 'short',
+      year: '2-digit',
+    }).format(date);
+  }
+
   it('uses real work order, asset, OM and PM data for the year and daily chart', () => {
     expect(fixture.nativeElement.textContent).toContain('กำลังโหลดข้อมูลภาพรวม');
     flushData(
@@ -108,7 +116,7 @@ describe('Overview', () => {
     const points = fixture.nativeElement.querySelectorAll('.axis-labels span');
     expect(points).toHaveLength(5);
     expect(points[0].querySelector('strong').textContent).toBe('0');
-    expect(points[4].querySelector('strong').textContent).toBe('4');
+    expect(points[4].querySelector('strong')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('มีงาน 1 รายการที่วันที่ไม่ถูกต้อง');
   });
 
@@ -141,20 +149,16 @@ describe('Overview', () => {
       [record(new Date(2026, 0, 1, 9), true)],
       [record(new Date(2026, 1, 28, 23))],
     );
-    const format = (date: Date) =>
-      new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }).format(
-        date,
-      );
     const rows = Array.from(
       fixture.nativeElement.querySelectorAll('.trend-details tbody tr') as NodeListOf<HTMLElement>,
       (row) => Array.from(row.querySelectorAll('td'), (cell) => cell.textContent?.trim()),
     );
     expect(rows).toHaveLength(63);
-    expect(rows[0]).toEqual([format(new Date(2026, 0, 1)), '2']);
-    expect(rows[1]).toEqual([format(new Date(2026, 0, 2)), '2']);
-    expect(rows.find((row) => row[0] === format(new Date(2026, 1, 28)))?.[1]).toBe('4');
-    expect(rows.at(-2)).toEqual([format(new Date(2026, 2, 3)), '5']);
-    expect(rows.at(-1)).toEqual([format(new Date(2026, 2, 4)), '6']);
+    expect(rows[0]).toEqual([formatDate(new Date(2026, 0, 1)), '2']);
+    expect(rows[1]).toEqual([formatDate(new Date(2026, 0, 2)), '2']);
+    expect(rows.find((row) => row[0] === formatDate(new Date(2026, 1, 28)))?.[1]).toBe('4');
+    expect(rows.at(-2)).toEqual([formatDate(new Date(2026, 2, 3)), '5']);
+    expect(rows.at(-1)).toEqual([formatDate(new Date(2026, 2, 4)), '6']);
     expect(fixture.nativeElement.querySelector('.trend-value').textContent).toContain('6');
     expect(
       fixture.nativeElement.querySelectorAll('.metric-card strong')[2].textContent.trim(),
@@ -168,7 +172,20 @@ describe('Overview', () => {
     const circles = fixture.nativeElement.querySelectorAll('.trend-point');
     expect(circles).toHaveLength(rows.length);
     expect(circles[0].getAttribute('cx')).toBe('5');
-    expect(circles[circles.length - 1].getAttribute('cx')).toBe('695');
+    expect(Number(circles[circles.length - 1].getAttribute('cx'))).toBeCloseTo(
+      5 + (62 * 690) / 364,
+    );
+    const axisLabels = fixture.nativeElement.querySelectorAll('.axis-labels span');
+    expect(axisLabels).toHaveLength(5);
+    expect(axisLabels[0].textContent).toContain(formatDate(new Date(2026, 0, 1)));
+    expect(axisLabels[axisLabels.length - 1].textContent).toContain(
+      formatDate(new Date(2026, 11, 31)),
+    );
+    expect(axisLabels[0].querySelector('strong')?.textContent).toBe('2');
+    expect(axisLabels[axisLabels.length - 1].querySelector('strong')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.trend-line').getAttribute('points')).not.toContain(
+      '695,',
+    );
     expect(fixture.nativeElement.querySelector('.trend-chart-card').textContent).toContain(
       'มีงาน 1 รายการที่วันที่ไม่ถูกต้อง',
     );
@@ -187,6 +204,15 @@ describe('Overview', () => {
     expect(rows[0].querySelectorAll('td')[1].textContent.trim()).toBe('1');
     expect(rows[rows.length - 1].querySelectorAll('td')[1].textContent.trim()).toBe('2');
     expect(fixture.nativeElement.querySelector('.trend-value').textContent).toContain('2');
+    const points = fixture.nativeElement.querySelectorAll('.trend-point');
+    expect(Number(points[points.length - 1].getAttribute('cx'))).toBeCloseTo(
+      5 + (59 * 690) / 365,
+    );
+    const axisLabels = fixture.nativeElement.querySelectorAll('.axis-labels span');
+    expect(axisLabels[0].textContent).toContain(formatDate(new Date(2028, 0, 1)));
+    expect(axisLabels[axisLabels.length - 1].textContent).toContain(
+      formatDate(new Date(2028, 11, 31)),
+    );
   });
 
   it('counts all statuses through today and resets automatically at the new year', () => {
@@ -229,12 +255,9 @@ describe('Overview', () => {
     expect(fixture.nativeElement.querySelector('.trend-value').textContent).toContain('2');
     const points = fixture.nativeElement.querySelectorAll('.trend-point');
     expect(points).toHaveLength(1);
-    expect(points[0].getAttribute('cx')).toBe('695');
+    expect(points[0].getAttribute('cx')).toBe('5');
     expect(points[0].getAttribute('cy')).not.toContain('NaN');
-    expect(fixture.nativeElement.querySelectorAll('.axis-labels span')).toHaveLength(1);
-    expect(
-      fixture.nativeElement.querySelector('.axis-labels').classList.contains('single-day'),
-    ).toBe(true);
+    expect(fixture.nativeElement.querySelectorAll('.axis-labels span')).toHaveLength(5);
     expect(fixture.nativeElement.querySelector('.trend-area').getAttribute('points')).toBe('');
   });
 
@@ -322,14 +345,18 @@ describe('Overview', () => {
       ['แผงไฟ', '2'],
       ['เครื่องปั่น', '0'],
       ['ไม่ระบุหมวดหมู่', '1'],
+      ['ไม่พบเครื่องจักร', '2'],
+      ['ไม่พบหมวดหมู่', '1'],
     ]);
     expect(
       fixture.nativeElement.querySelectorAll('.metric-card strong')[2].textContent.trim(),
     ).toBe('8');
     const chart = fixture.nativeElement.querySelector('.category-chart');
-    expect(chart.textContent).toContain('รวม 5 งาน');
-    expect(chart.textContent).toContain('ไม่รวม 2 งานที่ไม่ได้ผูกหรือไม่พบเครื่องจักร');
-    expect(chart.textContent).toContain('ไม่รวม 1 งานที่ไม่พบหมวดหมู่ของเครื่องจักร');
+    expect(chart.textContent).toContain('รวม 8 งาน');
+    expect(chart.textContent).toContain('นับ 2 งานที่ไม่ได้ผูกหรือไม่พบเครื่องจักรไว้ในหมวดหมู่แยก');
+    expect(chart.textContent).toContain(
+      'นับ 1 งานที่ไม่พบหมวดหมู่ของเครื่องจักรไว้ในหมวดหมู่แยก',
+    );
     expect(columns[0].querySelector<HTMLElement>('.category-bar')?.style.height).toBe('50%');
   });
 
