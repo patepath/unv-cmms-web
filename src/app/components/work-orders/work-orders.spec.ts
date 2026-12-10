@@ -234,7 +234,7 @@ describe('WorkOrders completed records', () => {
     }));
     expect(uploadAttachments).toHaveBeenCalledWith(1, [image, video]);
     expect(fixture.componentInstance['workOrders']()[0].workLog).toContain('ผลตรวจใหม่');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#work-order-form')).toBeNull();
   });
 
   it('retains failed uploads for retry and warns before leaving', () => {
@@ -261,7 +261,7 @@ describe('WorkOrders completed records', () => {
     fixture.componentInstance['createWorkOrder']();
     fixture.detectChanges();
     expect(uploadAttachments).toHaveBeenCalledTimes(2);
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#work-order-form')).toBeNull();
   });
 
   it('saves edited work details and fields below the work section without attachments', () => {
@@ -289,7 +289,7 @@ describe('WorkOrders completed records', () => {
       workLog: expect.stringContaining('ตรวจเรียบร้อย'),
     }));
     expect(uploadAttachments).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#work-order-form')).toBeNull();
   });
 
   it('validates changed work details before saving order fields', () => {
@@ -311,7 +311,7 @@ describe('WorkOrders completed records', () => {
     fixture.componentInstance['requestForm'].patchValue({ title: 'แก้ไขหัวข้อ' });
     fixture.componentInstance['createWorkOrder']();
     fixture.detectChanges();
-    expect((fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('.dialog-actions .secondary-button') as HTMLButtonElement).disabled).toBe(true);
     expect((fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
     fixture.componentInstance['closeForm']();
     expect(fixture.componentInstance['isFormOpen']()).toBe(true);
@@ -333,7 +333,7 @@ describe('WorkOrders completed records', () => {
     fixture.detectChanges();
     expect(window.confirm).toHaveBeenCalledTimes(1);
     expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน Work Order? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#work-order-form')).toBeNull();
   });
 
   it('shows completed orders in green regardless of priority in both calendar views', () => {
@@ -392,7 +392,7 @@ describe('WorkOrders completed records', () => {
     expect((fixture.nativeElement.querySelector('app-work-completion textarea') as HTMLTextAreaElement).disabled).toBe(true);
     expect(fixture.nativeElement.querySelector('app-work-completion .media-input')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('ปิดงานแล้ว');
-    expect(fixture.nativeElement.querySelector('.event-dialog button[type="submit"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]')).toBeNull();
     fixture.componentInstance['createWorkOrder']();
     expect(update).not.toHaveBeenCalled();
 
@@ -400,7 +400,7 @@ describe('WorkOrders completed records', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance['requestForm'].enabled).toBe(true);
     expect(
-      fixture.nativeElement.querySelector('.event-dialog button[type="submit"]'),
+      fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]'),
     ).not.toBeNull();
   });
 
@@ -459,7 +459,7 @@ describe('WorkOrders completed records', () => {
     fixture.componentInstance['editOrder'](active);
     fixture.detectChanges();
     const close = Array.from(
-      fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>,
+      fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>,
     ).find((button) => button.textContent?.trim() === 'ปิดงาน');
     expect(close).toBeDefined();
     close!.click();
@@ -468,7 +468,7 @@ describe('WorkOrders completed records', () => {
     close!.click();
     fixture.detectChanges();
     expect(update).toHaveBeenCalledWith(active.id, { status: 'Completed' });
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#work-order-form')).toBeNull();
     expect(fixture.nativeElement.querySelector('.calendar-event.completed')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.selected-events article')?.textContent).toContain(active.title);
   });
@@ -490,7 +490,7 @@ describe('WorkOrders completed records', () => {
     const active: WorkOrder = { ...order, status: 'Open' };
     fixture.componentInstance['workOrders'].set([active, { ...order, id: 2 }]);
     const dialogClose = () => Array.from(
-      fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>,
+      fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>,
     ).find((button) => button.textContent?.trim() === 'ปิดงาน');
     fixture.componentInstance['editOrder'](active);
     fixture.detectChanges();
@@ -515,18 +515,18 @@ describe('WorkOrders completed records', () => {
     fixture.componentInstance['workOrders'].set([active]);
     fixture.componentInstance['editOrder'](active);
     fixture.detectChanges();
-    const input = fixture.nativeElement.querySelector('.event-dialog input[formControlName="title"]') as HTMLInputElement;
+    const input = fixture.nativeElement.querySelector('#work-order-form input[formControlName="title"]') as HTMLInputElement;
     input.value = 'เปลี่ยนหัวข้องาน';
     input.dispatchEvent(new Event('input'));
     update.mockReturnValue(throwError(() => ({ status: 403, error: { error: 'ไม่มีสิทธิ์ปิดงาน' } })));
     vi.mocked(window.confirm).mockReturnValue(true);
     const close = Array.from(
-      fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>,
+      fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>,
     ).find((button) => button.textContent?.trim() === 'ปิดงาน');
     close!.click();
     fixture.detectChanges();
     expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน Work Order? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#work-order-form')).not.toBeNull();
     expect(input.value).toBe('เปลี่ยนหัวข้องาน');
     expect(fixture.nativeElement.textContent).toContain('ไม่มีสิทธิ์ปิดงาน');
   });
@@ -540,13 +540,13 @@ describe('WorkOrders completed records', () => {
     vi.mocked(window.confirm).mockReturnValue(true);
     fixture.detectChanges();
     const close = Array.from(
-      fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>,
+      fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>,
     ).find((button) => button.textContent?.trim() === 'ปิดงาน');
     close!.click();
     fixture.detectChanges();
     expect(close!.disabled).toBe(true);
-    expect((fixture.nativeElement.querySelector('.event-dialog fieldset') as HTMLFieldSetElement).disabled).toBe(true);
-    expect((fixture.nativeElement.querySelector('.event-dialog button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('#work-order-form fieldset') as HTMLFieldSetElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
     fixture.componentInstance['createWorkOrder']();
     expect(update).toHaveBeenCalledTimes(1);
     fixture.componentInstance['closeForm']();

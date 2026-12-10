@@ -136,7 +136,7 @@ describe('OperativeMaintenance completed jobs', () => {
     expect(update).toHaveBeenCalledTimes(1);
     expect(uploadAttachments).toHaveBeenCalledWith(1, [image, video]);
     expect(fixture.componentInstance['records']()[0].workLog).toContain('ผลตรวจใหม่');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).toBeNull();
     expect(window.confirm).not.toHaveBeenCalled();
   });
 
@@ -153,10 +153,10 @@ describe('OperativeMaintenance completed jobs', () => {
     expect(fixture.nativeElement.textContent).toContain('อัปโหลดไฟล์ไม่สำเร็จ: new.jpg');
     expect(completion['mediaItems']()).toHaveLength(1);
     expect(fixture.componentInstance['records']()[0].workLog).toContain('ตรวจแล้ว');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).not.toBeNull();
     vi.mocked(window.confirm).mockReturnValue(false);
     fixture.componentInstance['closeForm']();
-    expect(fixture.nativeElement.querySelector('.event-dialog')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).not.toBeNull();
     expect(window.confirm).toHaveBeenCalledWith(
       'ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?',
     );
@@ -167,7 +167,7 @@ describe('OperativeMaintenance completed jobs', () => {
     fixture.componentInstance['saveEvent']();
     fixture.detectChanges();
     expect(uploadAttachments).toHaveBeenCalledTimes(2);
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).toBeNull();
   });
 
   it('prevents closing the dialog while the combined save is in progress', () => {
@@ -178,14 +178,14 @@ describe('OperativeMaintenance completed jobs', () => {
     completion['workCompletionForm'].markAsDirty();
     fixture.componentInstance['saveEvent']();
     fixture.detectChanges();
-    expect((fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('.dialog-actions .secondary-button') as HTMLButtonElement).disabled).toBe(true);
     expect((fixture.nativeElement.querySelector('.calendar-form-fields') as HTMLFieldSetElement).disabled).toBe(true);
     fixture.componentInstance['closeForm']();
     expect(fixture.componentInstance['isFormOpen']()).toBe(true);
     response.next({ ...record, isCompleted: false, workLog: 'ตรวจแล้ว' });
     response.complete();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).toBeNull();
   });
 
   it('does not save either form when changed work details are invalid', () => {
@@ -215,7 +215,7 @@ describe('OperativeMaintenance completed jobs', () => {
       details: active.details,
     }));
     expect(uploadAttachments).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).toBeNull();
   });
 
   it('keeps both forms and files when the combined record update fails', () => {
@@ -244,7 +244,7 @@ describe('OperativeMaintenance completed jobs', () => {
     fixture.componentInstance['saveEvent']();
     fixture.detectChanges();
     expect(update).toHaveBeenCalledWith(active.id, expect.objectContaining({ details: 'แก้ไขแล้ว' }));
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).toBeNull();
   });
 
   it('warns once before closing an OM job with unsaved attachments', () => {
@@ -257,7 +257,7 @@ describe('OperativeMaintenance completed jobs', () => {
     fixture.detectChanges();
     expect(window.confirm).toHaveBeenCalledTimes(1);
     expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน OM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).toBeNull();
   });
 
   it('shows completed OM records read-only but allows editing open ones', () => {
@@ -265,7 +265,7 @@ describe('OperativeMaintenance completed jobs', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance['eventForm'].disabled).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('ปิดงานแล้ว');
-    expect(fixture.nativeElement.querySelector('.event-dialog button[type="submit"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]')).toBeNull();
     fixture.componentInstance['saveEvent']();
     expect(update).not.toHaveBeenCalled();
 
@@ -273,7 +273,7 @@ describe('OperativeMaintenance completed jobs', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance['eventForm'].enabled).toBe(true);
     expect(
-      fixture.nativeElement.querySelector('.event-dialog button[type="submit"]'),
+      fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]'),
     ).not.toBeNull();
   });
 
@@ -309,7 +309,7 @@ describe('OperativeMaintenance completed jobs', () => {
     listClose()!.click();
     fixture.detectChanges();
     expect(update).toHaveBeenCalledWith(active.id, { isCompleted: true });
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).toBeNull();
     for (const view of ['month', 'week'] as const) {
       fixture.componentInstance['setView'](view);
       fixture.detectChanges();
@@ -326,13 +326,13 @@ describe('OperativeMaintenance completed jobs', () => {
     fixture.componentInstance['eventForm'].markAsDirty();
     update.mockReturnValue(throwError(() => ({ status: 403, error: { error: 'ไม่มีสิทธิ์ปิดงาน' } })));
     fixture.detectChanges();
-    const close = Array.from(fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>)
+    const close = Array.from(fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>)
       .find((button) => button.textContent?.trim() === 'ปิดงาน');
     expect(close).toBeDefined();
     close!.click();
     fixture.detectChanges();
     expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน OM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#om-event-form')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('ไม่มีสิทธิ์ปิดงาน');
     expect(refresh).toHaveBeenCalled();
   });
@@ -344,12 +344,12 @@ describe('OperativeMaintenance completed jobs', () => {
     fixture.componentInstance['editRecord'](active);
     update.mockReturnValue(response);
     fixture.detectChanges();
-    const close = Array.from(fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>)
+    const close = Array.from(fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>)
       .find((button) => button.textContent?.trim() === 'ปิดงาน');
     close!.click();
     fixture.detectChanges();
     expect((fixture.nativeElement.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
-    expect((fixture.nativeElement.querySelector('.event-dialog button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
     fixture.componentInstance['closeForm']();
     fixture.componentInstance['editRecord'](active);
     expect(fixture.componentInstance['isFormOpen']()).toBe(false);

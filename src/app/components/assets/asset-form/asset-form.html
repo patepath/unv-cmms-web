@@ -237,6 +237,13 @@
                         <option disabled>{{ field.placeholder }}</option>
                       }
 
+                      @if (field.id === 'blower_airflow_capacity_unit') {
+                        @if (assetForm.controls.blower_airflow_capacity_unit.value; as selectedUnit) {
+                          @if (!field.options?.includes(selectedUnit)) {
+                            <option [value]="selectedUnit">{{ selectedUnit }}</option>
+                          }
+                        }
+                      }
                       @for (option of field.options ?? []; track option) {
                         <option [value]="option">{{ option }}</option>
                       }
@@ -254,6 +261,61 @@
                     </select>
                   }
 
+                  @case ('brand-name') {
+                    <select class="form-select" [id]="field.id" [formControlName]="field.id">
+                      <option value="" disabled>{{ field.placeholder }}</option>
+                      @if (assetForm.get(field.id)?.value; as selectedBrand) {
+                        @if (isUnlistedBrand(selectedBrand)) {
+                          <option [value]="selectedBrand">{{ selectedBrand }}</option>
+                        }
+                      }
+                      @for (brand of brands; track brand.id) {
+                        <option [value]="brand.name">{{ brand.name }}</option>
+                      }
+                    </select>
+                  }
+
+                  @case ('number') {
+                    <input
+                      type="number"
+                      [attr.step]="field.id === 'battery_units' || field.id === 'fire_battery_units' || field.id === 'fire_alarm_cabinet_count' || field.id === 'paddle_unit_number' || field.id === 'common_pump_unit_number' || field.id === 'common_pump_flow_rate_min' || field.id === 'common_pump_flow_rate_max' ? 1 : 'any'"
+                      class="form-control"
+                      [id]="field.id"
+                      [formControlName]="field.id"
+                      [placeholder]="field.placeholder ?? ''"
+                    />
+                    @if (field.id === 'battery_units' && assetForm.hasError('invalidBatteryUnits') &&
+                      assetForm.controls.battery_units.touched) {
+                      <div class="text-danger mt-1" role="alert">กรุณาระบุจำนวนแบตเตอรี่เป็นจำนวนเต็ม</div>
+                    }
+                    @if (field.id === 'fire_battery_units' && assetForm.hasError('invalidFireBatteryUnits') &&
+                      assetForm.controls.fire_battery_units.touched) {
+                      <div class="text-danger mt-1" role="alert">กรุณาระบุจำนวนแบตเตอรี่เป็นจำนวนเต็ม</div>
+                    }
+                    @if (field.id === 'paddle_unit_number' && assetForm.hasError('invalidPaddleUnitNumber') &&
+                      assetForm.controls.paddle_unit_number.touched) {
+                      <div class="text-danger mt-1" role="alert">กรุณาระบุหมายเลขหน่วยเป็นจำนวนเต็ม</div>
+                    }
+                    @if (field.id === 'fire_alarm_cabinet_count' && assetForm.hasError('invalidFireAlarmCabinetCount') &&
+                      assetForm.controls.fire_alarm_cabinet_count.touched) {
+                      <div class="text-danger mt-1" role="alert">กรุณาระบุจำนวนตู้เป็นจำนวนเต็ม</div>
+                    }
+                    @if (field.id === 'common_pump_unit_number' && assetForm.hasError('invalidCommonPumpIntegers') &&
+                      assetForm.touched) {
+                      <div class="text-danger mt-1" role="alert">
+                        @if (assetForm.controls.category_id.value === 7) {
+                          กรุณาระบุหมายเลขหน่วยเป็นจำนวนเต็ม
+                        } @else {
+                          กรุณาระบุหมายเลขหน่วยและอัตราการไหลเป็นจำนวนเต็ม
+                        }
+                      </div>
+                    }
+                    @if (field.id === 'common_pump_flow_rate_min' && (assetForm.controls.category_id.value === 10 || assetForm.controls.category_id.value === 11 || assetForm.controls.category_id.value === 12) &&
+                      assetForm.hasError('invalidCommonPumpIntegers') && assetForm.touched) {
+                      <div class="text-danger mt-1" role="alert">กรุณาระบุอัตราการไหลเป็นจำนวนเต็ม</div>
+                    }
+                  }
+
                   @default {
                     <input
                       type="text"
@@ -266,6 +328,31 @@
                 }
               </div>
             }
+          </div>
+        }
+
+        @if (assetForm.controls.category_id.value === 9 && legacyPaddleEnergyWarning) {
+          <div class="alert alert-warning mt-2" role="alert">
+            ไม่สามารถแยกข้อมูลรอบ แรงดัน และเฟสเดิมได้ กรุณาตรวจสอบ:
+            {{ legacyPaddleEnergyWarning }}
+          </div>
+        }
+        @if (assetForm.controls.category_id.value === 10 && legacySprinklerFlowWarning) {
+          <div class="alert alert-warning mt-2" role="alert">
+            ไม่สามารถแยกช่วงอัตราการไหลเดิมได้ กรุณาตรวจสอบ:
+            {{ legacySprinklerFlowWarning }}
+          </div>
+        }
+        @if ((assetForm.controls.category_id.value === 11 || assetForm.controls.category_id.value === 12) && (legacyRatedPumpFlow || (assetForm.controls.category_id.value === 11 && legacyEnginePumpBattery))) {
+          <div class="alert alert-warning mt-2" role="alert">
+            กรุณาตรวจสอบข้อมูลเดิมและระบุในช่องที่เกี่ยวข้อง:
+            @if (legacyRatedPumpFlow) { <div>อัตราการไหลเดิม: {{ legacyRatedPumpFlow }}</div> }
+            @if (assetForm.controls.category_id.value === 11 && legacyEnginePumpBattery) { <div>แบตเตอรี่เดิม: {{ legacyEnginePumpBattery }}</div> }
+          </div>
+        }
+        @if (assetForm.controls.category_id.value === 15 && legacyJockeyPumpSpecs) {
+          <div class="alert alert-warning mt-2" role="alert">
+            กรุณาตรวจสอบข้อมูลปั๊มจ็อกกี้เดิม: {{ legacyJockeyPumpSpecs }}
           </div>
         }
 

@@ -121,7 +121,11 @@ export type SpecGenerator = {
   base_rating_kva: number | null;
   base_rating_kw: number | null;
   fuel_tank_capacity: number | null;
-  fuel_tank_unit: string;
+  battery_units: number | null;
+  battery_brand: string;
+  battery_model: string;
+  battery_voltage: number | null;
+  battery_capacity: number | null;
 };
 
 export type SpecElectricalPanel = {
@@ -157,6 +161,51 @@ export type SpecPump = {
   id: number;
   pump_application: string;
   drive_type: string;
+  type?: string | null;
+  unit_number: number;
+  motor_brand: string;
+  motor_model: string;
+  power_hp: number | null;
+  motor_rpm: string;
+  pump_brand: string;
+  pump_model: string;
+  flow_rate_min: number;
+  flow_rate_max: number;
+  flow_rate_unit: string;
+  pressure_tank_capacity: string;
+  pressure_tank_capacity_unit: string;
+  jockey_pump_specs: string;
+  jockey_pump_brand: string;
+  jockey_pump_model: string;
+  jockey_pump_power: number | null;
+  jockey_pump_power_unit: string;
+  battery_specs: string;
+  diesel_engine_brand: string;
+  diesel_engine_model: string;
+  diesel_engine_power: number | null;
+  diesel_engine_power_unit: string;
+  fire_pump_brand: string;
+  fire_pump_model: string;
+  flow_rate: string;
+  battery_units: number | null;
+  battery_brand: string;
+  battery_model: string;
+  battery_voltage: number | null;
+  battery_capacity: number | null;
+  blower_brand: string;
+  blower_model: string;
+  air_flow_capacity: number | null;
+  air_flow_capacity_unit: string;
+  location_point: string;
+  power_rating: number | null;
+  power_rating_unit: string;
+  power_unit?: string;
+};
+
+export type LegacySpecPump = {
+  id: number;
+  pump_application: string;
+  drive_type: string;
   motor_brand: string;
   motor_model: string;
   power_rating: number | null;
@@ -180,6 +229,12 @@ export type SpecPaddleWheel = {
   power_unit: string;
   flow_rate: string;
   rpm_energy_source: string;
+  unit_number?: number | null;
+  motor_model?: string | null;
+  power_rating_unit?: string | null;
+  energy_source_rpm?: string | null;
+  voltage?: string | null;
+  phase?: string | null;
 };
 
 export type Asset = {
@@ -207,7 +262,7 @@ export type Asset = {
   spec_fire_alarm_id: number | null;
   spec_fire_alarm: SpecFireAlarm | null;
   spec_pump_id: number | null;
-  spec_pump: SpecPump | null;
+  spec_pump: SpecPump | LegacySpecPump | null;
   spec_paddle_wheel_id: number | null;
   spec_paddle_wheel: SpecPaddleWheel | null;
   status: string;

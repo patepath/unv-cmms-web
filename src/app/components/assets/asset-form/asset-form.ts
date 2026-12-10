@@ -15,7 +15,17 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Asset, AssetDraft, Brand, Building, Category, ServiceRecord } from '../../../interface';
+import {
+  Asset,
+  AssetDraft,
+  Brand,
+  Building,
+  Category,
+  LegacySpecPump,
+  ServiceRecord,
+  SpecPaddleWheel,
+  SpecPump,
+} from '../../../interface';
 import { AssetService } from '../../../services/asset.service';
 import { BuildingService } from '../../../services/building.service';
 import { BrandService } from '../../../services/brand.service';
@@ -33,7 +43,7 @@ export type SpecField = {
   id: string; // element id; matches the form control name
   label: string;
   width: string;
-  kind: 'text' | 'select' | 'brand';
+  kind: 'text' | 'number' | 'select' | 'brand' | 'brand-name';
   placeholder?: string; // input placeholder, or the disabled option label for selects
   placeholderValue?: string; // select only: value attribute of the disabled option
   options?: string[];
@@ -65,35 +75,50 @@ function brandField(
   return { id, label, width, kind: 'brand', placeholder, brandOptions };
 }
 
-const engineFields = [
-  textField('motor_model', 'รุ่นเครื่องยนต์'),
-  textField('motor_power_hp', 'กำลังเครื่องยนต์ (HP)'),
-];
-const motorFields = [
-  textField('motor_model', 'รุ่นมอเตอร์'),
-  textField('motor_power_hp', 'กำลังมอเตอร์ (HP)'),
-];
-const dieselEngineFields = [
-  textField('diesel_engine_model', 'รุ่นเครื่องยนต์ดีเซล'),
-  textField('diesel_engine_power_hp', 'กำลังเครื่องยนต์ (HP)'),
-];
-const pumpWithBrandOptionsFields = [
-  brandField('pump_brand', 'ยี่ห้อปั้ม', 'เลือกยี่ห้อปั้ม', true),
-  textField('pump_model', 'รุ่นปั้ม'),
-];
-const flowRangeFields = [
-  textField('flow_rate_min', 'อัตราการไหล (ลิตร/นาที)', 'เริ่มต้น'),
-  textField('flow_rate_max', 'อัตราการไหล (ลิตร/นาที)', 'สูงสุด'),
-];
-const flowRateField = textField('flow_rate', 'อัตราการไหล (ลิตร/นาที)');
-const rpmField = textField('rpm', 'รอบต่อนาที (RPM)');
-const waterPumpModelField = textField('water_pump_model', 'รุ่นเครื่องสูบน้ำ');
-const batteryField = textField('battery', 'แบตเตอรี่', '', '20rem');
-const fireAlarmFields = [
+const fireAlarmFields: SpecField[] = [
+  textField('fire_alarm_fcp_brand', 'ยี่ห้อ FCP', '', '20rem'),
   textField('fcp_model', 'รุ่น FCP', '', '20rem'),
-  textField('cabinet_total', 'จำนวนตู้'),
-  brandField('annuciator_brand', 'ยี่ห้อแอนนูซิเอเตอร์', 'เลือกยี่ห้อ', true, '10rem'),
-  batteryField,
+  { ...textField('fire_alarm_cabinet_count', 'จำนวนตู้'), kind: 'number' },
+  {
+    ...brandField('fire_alarm_annunciator_brand', 'ยี่ห้อแอนนูซิเอเตอร์', 'เลือกยี่ห้อ', true),
+    kind: 'brand-name',
+  },
+  textField('fire_alarm_battery_specs', 'แบตเตอรี่', '', '20rem'),
+];
+
+const commonPumpMotorIdentityFields: SpecField[] = [
+  { ...textField('common_pump_unit_number', 'หมายเลขหน่วย'), kind: 'number' },
+  textField('common_pump_motor_brand', 'ยี่ห้อมอเตอร์', '', '20rem'),
+  textField('motor_model', 'รุ่นมอเตอร์'),
+];
+const commonPumpMotorFields: SpecField[] = [
+  ...commonPumpMotorIdentityFields,
+  { ...textField('common_pump_power_hp', 'กำลังมอเตอร์ (HP)'), kind: 'number' },
+];
+const commonPumpFlowFields: SpecField[] = [
+  { ...textField('common_pump_flow_rate_min', 'อัตราการไหลต่ำสุด'), kind: 'number' },
+  { ...textField('common_pump_flow_rate_max', 'อัตราการไหลสูงสุด'), kind: 'number' },
+  textField('common_pump_flow_rate_unit', 'หน่วยอัตราการไหล'),
+];
+const commonPumpPumpFields: SpecField[] = [
+  {
+    ...brandField('common_pump_brand', 'ยี่ห้อปั๊ม', 'เลือกยี่ห้อปั๊ม', true),
+    kind: 'brand-name',
+  },
+  textField('pump_model', 'รุ่นปั๊ม'),
+];
+const commonPumpFields: SpecField[] = [
+  ...commonPumpMotorFields,
+  ...commonPumpPumpFields,
+  ...commonPumpFlowFields,
+];
+const ratedPumpFields: SpecField[] = [
+  textField('common_pump_motor_brand', 'ยี่ห้อมอเตอร์', '', '20rem'),
+  textField('motor_model', 'รุ่นมอเตอร์'),
+  { ...textField('rated_pump_power_rating', 'กำลังมอเตอร์พิกัด'), kind: 'number' },
+  textField('rated_pump_power_rating_unit', 'หน่วยกำลังมอเตอร์'),
+  ...commonPumpPumpFields,
+  ...commonPumpFlowFields,
 ];
 
 const SPEC_FIELDS_BY_CATEGORY: Record<number, SpecField[]> = {
@@ -106,44 +131,80 @@ const SPEC_FIELDS_BY_CATEGORY: Record<number, SpecField[]> = {
       'RMU',
     ]),
   ],
-  // ตู้เมน
+  // ตู้ไฟฟ้า
   2: [
     selectField('main_type', 'ประเภทตู้เมน', 'เลือกประเภทตู้เมน', ['-', 'ACB', 'MCB', 'MCCB']),
-    textField('rate_current', 'กระแสไฟฟ้า (AMP)'),
+    { ...textField('rate_current', 'กระแสไฟฟ้าพิกัด'), kind: 'number' },
+    textField('unit_rate_current', 'หน่วยกระแสไฟฟ้า'),
+    textField('panel_brand', 'ยี่ห้อตู้ไฟฟ้า', '', '20rem'),
+    textField('in_iu', 'In/Iu'),
+    textField('ue', 'Ue'),
+    textField('icu', 'Icu'),
+    textField('ics', 'Ics'),
+    textField('icw', 'Icw'),
+    textField('uimp', 'Uimp'),
+    textField('hz', 'ความถี่'),
+    textField('cat_type', 'Cat Type'),
+    textField('l_setting', 'L Setting'),
+    textField('time_of_l', 'Time of L'),
+    textField('s_setting', 'S Setting'),
   ],
   // เครื่องกำเนิดไฟฟ้า
   3: [
+    textField('engine_brand', 'ยี่ห้อเครื่องยนต์', '', '20rem'),
     textField('engine_model', 'รุ่นเครื่องยนต์'),
-    textField('engine_power_hp', 'กำลังเครื่องยนต์ (HP)'),
-    textField('engine_power_kw', 'กำลังเครื่องยนต์ (KW)'),
-    brandField('alternative_brand', 'ยี่ห้อทางเลือก', 'เลือกยี่ห้อทางเลือก', true),
-    textField('alternative_model', 'รุ่นเครื่องยนต์ทางเลือก'),
-    textField('base_rating_kva', 'กำลังไฟฟ้าพิกัด (kVA)'),
-    textField('base_rating_kw', 'กำลังไฟฟ้าพิกัด (KW)'),
-    textField('fuel_tank_capacity', 'ความจุถังน้ำมัน (ลิตร)'),
+    { ...textField('engine_power_hp', 'กำลังเครื่องยนต์ (HP)'), kind: 'number' },
+    { ...textField('engine_power_kw', 'กำลังเครื่องยนต์ (kW)'), kind: 'number' },
+    {
+      ...brandField('alternative_brand', 'ยี่ห้ออัลเทอร์เนเตอร์', 'เลือกยี่ห้อ', true),
+      kind: 'brand-name',
+    },
+    textField('alternative_model', 'รุ่นอัลเทอร์เนเตอร์'),
+    { ...textField('base_rating_kva', 'กำลังไฟฟ้าพิกัด (kVA)'), kind: 'number' },
+    { ...textField('base_rating_kw', 'กำลังไฟฟ้าพิกัด (kW)'), kind: 'number' },
+    { ...textField('fuel_tank_capacity', 'ความจุถังน้ำมัน (ลิตร)'), kind: 'number' },
+    { ...textField('battery_units', 'จำนวนแบตเตอรี่'), kind: 'number' },
+    textField('battery_brand', 'ยี่ห้อแบตเตอรี่', '', '20rem'),
+    textField('battery_model', 'รุ่นแบตเตอรี่'),
+    { ...textField('battery_voltage', 'แรงดันแบตเตอรี่ (V)'), kind: 'number' },
+    { ...textField('battery_capacity', 'ความจุแบตเตอรี่'), kind: 'number' },
   ],
   // ปั้มส่งน้ำ
-  4: [...engineFields, ...pumpWithBrandOptionsFields, ...flowRangeFields],
+  4: commonPumpFields,
   // ปั้มเพิ่มแรงดัน
   5: [
-    ...engineFields,
-    ...pumpWithBrandOptionsFields,
-    ...flowRangeFields,
-    textField('pressure_tank_capacity', 'ความจุถังแรงดัน (ลิตร)', 'ความจุถังแรงดัน'),
+    ...commonPumpFields,
+    textField('booster_pressure_tank_capacity', 'ความจุถังแรงดัน'),
+    textField('booster_pressure_tank_capacity_unit', 'หน่วยความจุถังแรงดัน'),
   ],
   // ปั้มดับเพลิง
   6: [
-    ...dieselEngineFields,
-    brandField('fire_pump_brand', 'ยี่ห้อปั้มดับเพลิง', 'เลือกยี่ห้อปั้มดับเพลิง', true),
+    textField('diesel_engine_brand', 'ยี่ห้อเครื่องยนต์ดีเซล', '', '20rem'),
+    textField('diesel_engine_model', 'รุ่นเครื่องยนต์ดีเซล'),
+    { ...textField('diesel_engine_power', 'กำลังเครื่องยนต์ดีเซล'), kind: 'number' },
+    textField('diesel_engine_power_unit', 'หน่วยกำลังเครื่องยนต์'),
+    {
+      ...brandField('fire_pump_brand', 'ยี่ห้อปั๊มดับเพลิง', 'เลือกยี่ห้อปั๊มดับเพลิง', true),
+      kind: 'brand-name',
+    },
     textField('fire_pump_model', 'รุ่นปั้มดับเพลิง'),
-    textField('fire_pump_flow_rate', 'อัตราการไหล (m3/hr)'),
+    textField('fire_pump_flow_rate', 'อัตราการไหล'),
+    textField('fire_pump_flow_rate_unit', 'หน่วยอัตราการไหล'),
+    { ...textField('fire_battery_units', 'จำนวนแบตเตอรี่'), kind: 'number' },
+    textField('fire_battery_brand', 'ยี่ห้อแบตเตอรี่', '', '20rem'),
+    textField('fire_battery_model', 'รุ่นแบตเตอรี่'),
+    { ...textField('fire_battery_voltage', 'แรงดันแบตเตอรี่ (V)'), kind: 'number' },
+    { ...textField('fire_battery_capacity', 'ความจุแบตเตอรี่'), kind: 'number' },
   ],
   // ปั้มเติมอากาศ
   7: [
-    ...motorFields,
-    brandField('blower_brand', 'ยี่ห้อปั้มเติมอากาศ', 'เลือกยี่ห้อปั้มเติมอากาศ', true),
+    ...commonPumpMotorFields,
+    {
+      ...brandField('blower_brand', 'ยี่ห้อปั๊มเติมอากาศ', 'เลือกยี่ห้อปั๊มเติมอากาศ', true),
+      kind: 'brand-name',
+    },
     textField('blower_model', 'รุ่นปั้มเติมอากาศ'),
-    textField('blower_airflow_capacity', 'ความจุอากาศ'),
+    { ...textField('blower_airflow_capacity', 'ความจุอากาศ'), kind: 'number' },
     selectField(
       'blower_airflow_capacity_unit',
       'หน่วยความจุอากาศ',
@@ -154,34 +215,73 @@ const SPEC_FIELDS_BY_CATEGORY: Record<number, SpecField[]> = {
     ),
   ],
   // ปั้มจุ่ม
-  8: [...motorFields, flowRateField],
+  8: [
+    textField('submersible_location_point', 'จุดติดตั้ง', '', '20rem'),
+    ...commonPumpMotorIdentityFields,
+    { ...textField('submersible_power_rating', 'กำลังมอเตอร์พิกัด'), kind: 'number' },
+    textField('submersible_power_rating_unit', 'หน่วยกำลังมอเตอร์'),
+    ...commonPumpFlowFields,
+  ],
   // กังหันตีน้ำ
   9: [
-    ...motorFields,
-    flowRateField,
-    rpmField,
-    textField('voltage', 'แรงดันไฟฟ้า (V)'),
-    textField('phase', 'เฟส'),
+    textField('paddle_power_type', 'ประเภทกำลัง'),
+    { ...textField('paddle_unit_number', 'หมายเลขหน่วย'), kind: 'number' },
+    textField('paddle_motor_brand', 'ยี่ห้อมอเตอร์', '', '20rem'),
+    textField('paddle_motor_model', 'รุ่นมอเตอร์'),
+    textField('paddle_power_rating', 'กำลังมอเตอร์พิกัด'),
+    textField('paddle_power_rating_unit', 'หน่วยกำลังมอเตอร์'),
+    textField('paddle_energy_source_rpm', 'แหล่งพลังงาน / รอบต่อนาที (RPM)'),
+    textField('paddle_voltage', 'แรงดันไฟฟ้า (V)'),
+    textField('paddle_phase', 'เฟส'),
   ],
   // สปริงเกอร์
-  10: [...motorFields, ...pumpWithBrandOptionsFields, ...flowRangeFields],
+  10: [
+    textField('sprinkler_type', 'ประเภทสปริงเกอร์'),
+    textField('common_pump_motor_brand', 'ยี่ห้อมอเตอร์', '', '20rem'),
+    textField('motor_model', 'รุ่นมอเตอร์'),
+    { ...textField('sprinkler_power_rating', 'กำลังมอเตอร์พิกัด'), kind: 'number' },
+    textField('sprinkler_power_rating_unit', 'หน่วยกำลังมอเตอร์'),
+    ...commonPumpPumpFields,
+    ...commonPumpFlowFields,
+  ],
   // เครื่องสูบน้ำระบบเครื่องยนต์
-  11: [...dieselEngineFields, waterPumpModelField, batteryField],
+  11: [
+    ...ratedPumpFields,
+    { ...textField('battery_units', 'จำนวนแบตเตอรี่'), kind: 'number' },
+    textField('battery_brand', 'ยี่ห้อแบตเตอรี่', '', '20rem'),
+    textField('battery_model', 'รุ่นแบตเตอรี่'),
+    { ...textField('battery_voltage', 'แรงดันแบตเตอรี่ (V)'), kind: 'number' },
+    { ...textField('battery_capacity', 'ความจุแบตเตอรี่'), kind: 'number' },
+  ],
   // เครื่องสูบน้ำระบบไฟฟ้า
-  12: [...motorFields, waterPumpModelField, flowRateField, rpmField],
-  // แจ้งเหตุเพลิงไหม้ / ดับเพลิงชะลอ
+  12: ratedPumpFields,
+  // แจ้งเหตุเพลิงไหม้
   13: fireAlarmFields,
+  // ดับเพลิงชะลอ
   14: fireAlarmFields,
+  // ปั๊มจ็อกกี้
+  15: [
+    {
+      ...brandField('jockey_pump_brand', 'ยี่ห้อปั๊มจ็อกกี้', 'เลือกยี่ห้อ', true),
+      kind: 'brand-name',
+    },
+    textField('jockey_pump_model', 'รุ่นปั๊มจ็อกกี้'),
+    { ...textField('jockey_pump_power', 'กำลังปั๊มจ็อกกี้'), kind: 'number' },
+    textField('jockey_pump_power_unit', 'หน่วยกำลังปั๊ม'),
+  ],
 };
 
-const PUMP_CATEGORY_IDS = new Set([4, 5, 6, 7, 8, 10, 11, 12]);
+const PUMP_CATEGORY_IDS = new Set([4, 5, 6, 7, 8, 10, 11, 12, 15]);
 const PUMP_APPLICATION_BY_CATEGORY: Partial<Record<number, string>> = {
   4: 'ส่งน้ำ',
   5: 'เพิ่มแรงดัน',
   6: 'ดับเพลิง',
   7: 'เติมอากาศ',
+  8: 'ปั้มจุ่ม',
+  10: 'สปริงเกอร์',
   11: 'สูบน้ำเครื่องยนต์',
   12: 'สูบน้ำไฟฟ้า',
+  15: 'ปั๊มจ็อกกี้',
 };
 
 function validateGpsCoordinates(control: AbstractControl): ValidationErrors | null {
@@ -203,6 +303,52 @@ function validateGpsCoordinates(control: AbstractControl): ValidationErrors | nu
   return null;
 }
 
+function validateGeneratorBatteryUnits(control: AbstractControl): ValidationErrors | null {
+  const units = control.get('battery_units')?.value;
+  return [3, 11].includes(control.get('category_id')?.value) &&
+    units != null &&
+    !Number.isSafeInteger(units)
+    ? { invalidBatteryUnits: true }
+    : null;
+}
+
+function validateCommonPumpIntegers(control: AbstractControl): ValidationErrors | null {
+  const categoryId = control.get('category_id')?.value;
+  if (![4, 5, 7, 8, 10, 11, 12].includes(categoryId)) return null;
+  const fields =
+    categoryId === 10 || categoryId === 11 || categoryId === 12
+      ? ['common_pump_flow_rate_min', 'common_pump_flow_rate_max']
+      : categoryId === 7
+        ? ['common_pump_unit_number']
+        : ['common_pump_unit_number', 'common_pump_flow_rate_min', 'common_pump_flow_rate_max'];
+  return fields.some((field) => !Number.isSafeInteger(control.get(field)?.value))
+    ? { invalidCommonPumpIntegers: true }
+    : null;
+}
+
+function validateFirePumpBatteryUnits(control: AbstractControl): ValidationErrors | null {
+  const units = control.get('fire_battery_units')?.value;
+  return control.get('category_id')?.value === 6 && units != null && !Number.isSafeInteger(units)
+    ? { invalidFireBatteryUnits: true }
+    : null;
+}
+
+function validatePaddleUnitNumber(control: AbstractControl): ValidationErrors | null {
+  const units = control.get('paddle_unit_number')?.value;
+  return control.get('category_id')?.value === 9 && units != null && !Number.isSafeInteger(units)
+    ? { invalidPaddleUnitNumber: true }
+    : null;
+}
+
+function validateFireAlarmCabinetCount(control: AbstractControl): ValidationErrors | null {
+  const count = control.get('fire_alarm_cabinet_count')?.value;
+  return [13, 14].includes(control.get('category_id')?.value) &&
+    count != null &&
+    !Number.isSafeInteger(count)
+    ? { invalidFireAlarmCabinetCount: true }
+    : null;
+}
+
 @Component({
   selector: 'app-asset-form',
   imports: [ReactiveFormsModule, DatePipe, RouterLink],
@@ -217,6 +363,11 @@ export class AssetForm implements OnInit, OnDestroy {
   public selectedBuildingId = 0;
   public isSaving = false;
   public errorMessage = '';
+  public legacyPaddleEnergyWarning = '';
+  public legacySprinklerFlowWarning = '';
+  public legacyRatedPumpFlow = '';
+  public legacyEnginePumpBattery = '';
+  public legacyJockeyPumpSpecs = '';
   public activeTab: AssetFormTab = 'info';
   public workOrders: WorkOrder[] = [];
   public omHistory: ServiceRecord[] = [];
@@ -227,17 +378,19 @@ export class AssetForm implements OnInit, OnDestroy {
   private returnPage: number | null = null;
   private categorySubscription?: Subscription;
   private brandSubscription?: Subscription;
-  private pendingBrandSelections: Partial<
-    Record<
-      'alternative_brand' | 'pump_brand' | 'fire_pump_brand' | 'blower_brand' | 'annuciator_brand',
-      string
-    >
-  > = {};
   private specGeneratorId: number | null = null;
   private specElectricalPanelId: number | null = null;
   private specFireAlarmId: number | null = null;
+  private fireAlarmSystemType: string | null = null;
+  private originalFireAlarmCategoryId = 0;
   private specPumpId: number | null = null;
+  private commonPumpSpec: SpecPump | null = null;
+  private legacyPumpSpec: LegacySpecPump | null = null;
+  private originalPumpCategoryId = 0;
+  private assetUnitNumber = '';
+  private assetModel = '';
   private specPaddleWheelId: number | null = null;
+  private paddleWheelSpec: SpecPaddleWheel | null = null;
 
   public assetForm = new FormGroup(
     {
@@ -258,71 +411,128 @@ export class AssetForm implements OnInit, OnDestroy {
       rate_capacity: new FormControl(''),
       protection_equipment: new FormControl(''),
 
-      // ตู้เมน
+      // ตู้ไฟฟ้า
       main_type: new FormControl(''),
-      rate_current: new FormControl(''),
-      unit_current: new FormControl(''),
+      rate_current: new FormControl<number | null>(null),
+      unit_rate_current: new FormControl('A'),
+      panel_brand: new FormControl(''),
+      in_iu: new FormControl(''),
+      ue: new FormControl(''),
+      icu: new FormControl(''),
+      ics: new FormControl(''),
+      icw: new FormControl(''),
+      uimp: new FormControl(''),
+      hz: new FormControl('50Hz'),
+      cat_type: new FormControl(''),
+      l_setting: new FormControl(''),
+      time_of_l: new FormControl(''),
+      s_setting: new FormControl(''),
 
       // เครื่องกำเนิดไฟฟ้า
+      engine_brand: new FormControl(''),
       engine_model: new FormControl(''),
-      engine_power_hp: new FormControl(0),
-      engine_power_kw: new FormControl(0),
-      alternative_brand: new FormControl(0),
+      engine_power_hp: new FormControl<number | null>(null),
+      engine_power_kw: new FormControl<number | null>(null),
+      alternative_brand: new FormControl(''),
       alternative_model: new FormControl(''),
-      base_rating_kva: new FormControl(0),
-      base_rating_kva_unit: new FormControl(''),
-      base_rating_kw: new FormControl(0),
-      fuel_tank_capacity: new FormControl(0),
+      base_rating_kva: new FormControl<number | null>(null),
+      base_rating_kw: new FormControl<number | null>(null),
+      fuel_tank_capacity: new FormControl<number | null>(null),
+      battery_units: new FormControl<number | null>(null),
+      battery_brand: new FormControl(''),
+      battery_model: new FormControl(''),
+      battery_voltage: new FormControl<number | null>(null),
+      battery_capacity: new FormControl<number | null>(null),
 
       // ปั้มส่งน้ำ
       unit_number: new FormControl(0),
+      common_pump_unit_number: new FormControl<number | null>(0),
+      common_pump_motor_brand: new FormControl(''),
+      common_pump_power_hp: new FormControl<number | null>(null),
+      common_pump_brand: new FormControl(''),
+      common_pump_flow_rate_min: new FormControl<number | null>(0),
+      common_pump_flow_rate_max: new FormControl<number | null>(0),
+      common_pump_flow_rate_unit: new FormControl('l/min'),
       motor_model: new FormControl(''),
-      motor_power_hp: new FormControl(0),
-      pump_brand: new FormControl(0),
       pump_model: new FormControl(''),
-      flow_rate_min: new FormControl(),
-      flow_rate_max: new FormControl(),
 
       // ปั้มเพิ่มแรงดัน
-      pressure_tank_capacity: new FormControl(0),
+      booster_pressure_tank_capacity: new FormControl(''),
+      booster_pressure_tank_capacity_unit: new FormControl('L'),
 
       // ปั้มดับเพลิง
+      diesel_engine_brand: new FormControl(''),
       diesel_engine_model: new FormControl(''),
-      diesel_engine_power_hp: new FormControl(0),
-      fire_pump_brand: new FormControl(0),
+      diesel_engine_power: new FormControl<number | null>(null),
+      diesel_engine_power_unit: new FormControl('HP'),
+      fire_pump_brand: new FormControl(''),
       fire_pump_model: new FormControl(''),
-      fire_pump_flow_rate: new FormControl(0),
+      fire_pump_flow_rate: new FormControl(''),
+      fire_pump_flow_rate_unit: new FormControl('m3/hr'),
+      fire_battery_units: new FormControl<number | null>(null),
+      fire_battery_brand: new FormControl(''),
+      fire_battery_model: new FormControl(''),
+      fire_battery_voltage: new FormControl<number | null>(null),
+      fire_battery_capacity: new FormControl<number | null>(null),
 
       // ปั้มเติมอากาศ
-      blower_brand: new FormControl(0),
+      blower_brand: new FormControl(''),
       blower_model: new FormControl(''),
-      blower_airflow_capacity: new FormControl(0),
+      blower_airflow_capacity: new FormControl<number | null>(null),
       blower_airflow_capacity_unit: new FormControl(''),
 
       // ปั้มจุ่ม
-      flow_rate: new FormControl(),
+      submersible_location_point: new FormControl(''),
+      submersible_power_rating: new FormControl<number | null>(null),
+      submersible_power_rating_unit: new FormControl('HP'),
 
       // กังหันตีน้ำ
-      rpm: new FormControl(0),
-      voltage: new FormControl(0),
-      phase: new FormControl(0),
+      paddle_power_type: new FormControl(''),
+      paddle_unit_number: new FormControl<number | null>(null),
+      paddle_motor_brand: new FormControl(''),
+      paddle_motor_model: new FormControl(''),
+      paddle_power_rating: new FormControl(''),
+      paddle_power_rating_unit: new FormControl('HP'),
+      paddle_energy_source_rpm: new FormControl(''),
+      paddle_voltage: new FormControl(''),
+      paddle_phase: new FormControl(''),
 
       // สปริงเกอร์
+      sprinkler_type: new FormControl(''),
+      sprinkler_power_rating: new FormControl<number | null>(null),
+      sprinkler_power_rating_unit: new FormControl('HP'),
 
       // เครื่องสูบน้ำระบบเครื่องยนต์
-      water_pump_model: new FormControl(''),
-      battery: new FormControl(''),
+      rated_pump_power_rating: new FormControl<number | null>(null),
+      rated_pump_power_rating_unit: new FormControl('HP'),
 
       // เครื่องสูบน้ำระบบไฟฟ้า
 
       // แจ้งเหตุเพลิงไหม้
+      fire_alarm_fcp_brand: new FormControl(''),
       fcp_model: new FormControl(''),
-      cabinet_total: new FormControl(0),
-      annuciator_brand: new FormControl(0),
+      fire_alarm_cabinet_count: new FormControl<number | null>(null),
+      fire_alarm_annunciator_brand: new FormControl(''),
+      fire_alarm_battery_specs: new FormControl(''),
 
       // ดับเพลิงชะลอ
+
+      // ปั๊มจ็อกกี้
+      jockey_pump_brand: new FormControl(''),
+      jockey_pump_model: new FormControl(''),
+      jockey_pump_power: new FormControl<number | null>(null),
+      jockey_pump_power_unit: new FormControl(''),
     },
-    { validators: validateGpsCoordinates },
+    {
+      validators: [
+        validateGpsCoordinates,
+        validateGeneratorBatteryUnits,
+        validateCommonPumpIntegers,
+        validateFirePumpBatteryUnits,
+        validatePaddleUnitNumber,
+        validateFireAlarmCabinetCount,
+      ],
+    },
   );
 
   constructor(
@@ -347,6 +557,12 @@ export class AssetForm implements OnInit, OnDestroy {
 
   public get specFieldsInRow(): boolean {
     return this.assetForm.controls.category_id.value === 1;
+  }
+
+  public isUnlistedBrand(name: unknown): name is string {
+    return (
+      typeof name === 'string' && name !== '' && !this.brands.some((brand) => brand.name === name)
+    );
   }
 
   public get workOrdersForAsset(): WorkOrder[] {
@@ -453,8 +669,15 @@ export class AssetForm implements OnInit, OnDestroy {
       asset_tag: value.tag ?? '',
       building_ids: value.building_ids ?? [],
       brand_id: value.brand_id || null,
-      model: value.engine_model ?? '',
-      unit_number: String(value.unit_number ?? ''),
+      model:
+        [13, 14, 15].includes(value.category_id ?? 0) && this.isEditing
+          ? this.assetModel
+          : (value.engine_model ?? ''),
+      unit_number:
+        [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(value.category_id ?? 0) &&
+        this.isEditing
+          ? this.assetUnitNumber
+          : String(value.unit_number ?? ''),
       status: 'ACTIVE',
       ...this.buildTransformerSpec(value),
       ...this.buildElectricalPanelSpec(value),
@@ -486,20 +709,20 @@ export class AssetForm implements OnInit, OnDestroy {
       spec_electrical_panel: {
         id: this.specElectricalPanelId ?? 0,
         main_type: String(value.main_type ?? ''),
-        brand: '',
-        rate_current: value.rate_current ? Number(value.rate_current) : null,
-        unit_rate_current: 'A',
-        in_iu: '',
-        ue: '',
-        icu: '',
-        ics: '',
-        icw: '',
-        uimp: '',
-        hz: '50Hz',
-        cat_type: '',
-        l_setting: '',
-        time_of_l: '',
-        s_setting: '',
+        brand: value.panel_brand ?? '',
+        rate_current: value.rate_current,
+        unit_rate_current: value.unit_rate_current ?? '',
+        in_iu: value.in_iu ?? '',
+        ue: value.ue ?? '',
+        icu: value.icu ?? '',
+        ics: value.ics ?? '',
+        icw: value.icw ?? '',
+        uimp: value.uimp ?? '',
+        hz: value.hz ?? '',
+        cat_type: value.cat_type ?? '',
+        l_setting: value.l_setting ?? '',
+        time_of_l: value.time_of_l ?? '',
+        s_setting: value.s_setting ?? '',
       },
     };
   }
@@ -510,17 +733,20 @@ export class AssetForm implements OnInit, OnDestroy {
       spec_generator_id: this.specGeneratorId,
       spec_generator: {
         id: this.specGeneratorId ?? 0,
-        engine_brand: '',
+        engine_brand: value.engine_brand ?? '',
         engine_model: value.engine_model ?? '',
-        engine_power_hp: value.engine_power_hp ? Number(value.engine_power_hp) : null,
-        engine_power_kw: value.engine_power_kw ? Number(value.engine_power_kw) : null,
-        alternator_brand:
-          this.brands.find((brand) => brand.id === value.alternative_brand)?.name ?? '',
+        engine_power_hp: value.engine_power_hp,
+        engine_power_kw: value.engine_power_kw,
+        alternator_brand: value.alternative_brand ?? '',
         alternator_model: value.alternative_model ?? '',
-        base_rating_kva: value.base_rating_kva ? Number(value.base_rating_kva) : null,
-        base_rating_kw: value.base_rating_kw ? Number(value.base_rating_kw) : null,
-        fuel_tank_capacity: value.fuel_tank_capacity ? Number(value.fuel_tank_capacity) : null,
-        fuel_tank_unit: 'Litre',
+        base_rating_kva: value.base_rating_kva,
+        base_rating_kw: value.base_rating_kw,
+        fuel_tank_capacity: value.fuel_tank_capacity,
+        battery_units: value.battery_units,
+        battery_brand: value.battery_brand ?? '',
+        battery_model: value.battery_model ?? '',
+        battery_voltage: value.battery_voltage,
+        battery_capacity: value.battery_capacity,
       },
     };
   }
@@ -529,77 +755,156 @@ export class AssetForm implements OnInit, OnDestroy {
     const categoryId = value.category_id ?? 0;
     if (!PUMP_CATEGORY_IDS.has(categoryId)) return {};
 
-    const usesDieselEngine = categoryId === 6 || categoryId === 11;
-    const enginePower = usesDieselEngine ? value.diesel_engine_power_hp : value.motor_power_hp;
-    let driveType = '';
+    const spec: SpecPump = {
+      id: this.specPumpId ?? 0,
+      pump_application: '',
+      drive_type: '',
+      type: null,
+      unit_number: 0,
+      motor_brand: '',
+      motor_model: '',
+      power_hp: null,
+      pump_brand: '',
+      pump_model: '',
+      flow_rate_min: 0,
+      flow_rate_max: 0,
+      flow_rate_unit: '',
+      motor_rpm: '',
+      pressure_tank_capacity: '',
+      pressure_tank_capacity_unit: '',
+      jockey_pump_specs: '',
+      jockey_pump_brand: '',
+      jockey_pump_model: '',
+      jockey_pump_power: null,
+      jockey_pump_power_unit: '',
+      battery_specs: '',
+      diesel_engine_brand: '',
+      diesel_engine_model: '',
+      diesel_engine_power: null,
+      diesel_engine_power_unit: '',
+      fire_pump_brand: '',
+      fire_pump_model: '',
+      flow_rate: '',
+      battery_units: null,
+      battery_brand: '',
+      battery_model: '',
+      battery_voltage: null,
+      battery_capacity: null,
+      blower_brand: '',
+      blower_model: '',
+      air_flow_capacity: null,
+      air_flow_capacity_unit: '',
+      location_point: '',
+      power_rating: null,
+      power_rating_unit: '',
+      power_unit: '',
+      ...this.legacyPumpSpec,
+      ...this.commonPumpSpec,
+    };
+    spec.id = this.specPumpId ?? 0;
+    spec.pump_application =
+      (this.originalPumpCategoryId === categoryId
+        ? (this.commonPumpSpec?.pump_application ?? this.legacyPumpSpec?.pump_application)
+        : undefined) ??
+      PUMP_APPLICATION_BY_CATEGORY[categoryId] ??
+      '';
+    const defaultDriveType = categoryId === 11 ? 'Diesel' : categoryId === 12 ? 'Electric' : '';
+    spec.drive_type =
+      this.originalPumpCategoryId === categoryId
+        ? (this.commonPumpSpec?.drive_type ?? this.legacyPumpSpec?.drive_type ?? defaultDriveType)
+        : defaultDriveType;
 
-    if (categoryId === 11) {
-      driveType = 'Diesel';
-    } else if (categoryId === 12) {
-      driveType = 'Electric';
+    if (categoryId === 15) {
+      Object.assign(spec, {
+        jockey_pump_brand: value.jockey_pump_brand ?? '',
+        jockey_pump_model: value.jockey_pump_model ?? '',
+        jockey_pump_power: value.jockey_pump_power,
+        jockey_pump_power_unit: value.jockey_pump_power_unit ?? '',
+      } satisfies Partial<SpecPump>);
+    } else if (categoryId === 6) {
+      Object.assign(spec, {
+        diesel_engine_brand: value.diesel_engine_brand ?? '',
+        diesel_engine_model: value.diesel_engine_model ?? '',
+        diesel_engine_power: value.diesel_engine_power,
+        diesel_engine_power_unit: value.diesel_engine_power_unit ?? '',
+        fire_pump_brand: value.fire_pump_brand ?? '',
+        fire_pump_model: value.fire_pump_model ?? '',
+        flow_rate: value.fire_pump_flow_rate ?? '',
+        flow_rate_unit: value.fire_pump_flow_rate_unit ?? '',
+        battery_units: value.fire_battery_units,
+        battery_brand: value.fire_battery_brand ?? '',
+        battery_model: value.fire_battery_model ?? '',
+        battery_voltage: value.fire_battery_voltage,
+        battery_capacity: value.fire_battery_capacity,
+      } satisfies Partial<SpecPump>);
+    } else {
+      Object.assign(spec, {
+        ...([10, 11, 12].includes(categoryId)
+          ? {}
+          : { unit_number: value.common_pump_unit_number ?? 0 }),
+        motor_brand: value.common_pump_motor_brand ?? '',
+        motor_model: value.motor_model ?? '',
+        ...(categoryId === 10
+          ? {
+              type: value.sprinkler_type ?? '',
+              power_rating: value.sprinkler_power_rating,
+              power_rating_unit: value.sprinkler_power_rating_unit ?? '',
+            }
+          : categoryId === 11 || categoryId === 12
+            ? {
+                power_rating: value.rated_pump_power_rating,
+                power_rating_unit: value.rated_pump_power_rating_unit ?? '',
+                power_unit: value.rated_pump_power_rating_unit ?? '',
+                ...(categoryId === 11
+                  ? {
+                      battery_units: value.battery_units,
+                      battery_brand: value.battery_brand ?? '',
+                      battery_model: value.battery_model ?? '',
+                      battery_voltage: value.battery_voltage,
+                      battery_capacity: value.battery_capacity,
+                    }
+                  : {}),
+              }
+            : categoryId === 8
+              ? {
+                  location_point: value.submersible_location_point ?? '',
+                  power_rating: value.submersible_power_rating,
+                  power_rating_unit: value.submersible_power_rating_unit ?? '',
+                }
+              : { power_hp: value.common_pump_power_hp }),
+        ...(categoryId === 7
+          ? {
+              blower_brand: value.blower_brand ?? '',
+              blower_model: value.blower_model ?? '',
+              air_flow_capacity: value.blower_airflow_capacity,
+              air_flow_capacity_unit: value.blower_airflow_capacity_unit ?? '',
+            }
+          : categoryId === 8
+            ? {
+                flow_rate_min: value.common_pump_flow_rate_min ?? 0,
+                flow_rate_max: value.common_pump_flow_rate_max ?? 0,
+                flow_rate_unit: value.common_pump_flow_rate_unit ?? '',
+              }
+            : {
+                pump_brand: value.common_pump_brand ?? '',
+                pump_model: value.pump_model ?? '',
+                flow_rate_min: value.common_pump_flow_rate_min ?? 0,
+                flow_rate_max: value.common_pump_flow_rate_max ?? 0,
+                flow_rate_unit: value.common_pump_flow_rate_unit ?? '',
+              }),
+        ...(categoryId === 5
+          ? {
+              pressure_tank_capacity: value.booster_pressure_tank_capacity ?? '',
+              pressure_tank_capacity_unit: value.booster_pressure_tank_capacity_unit ?? '',
+            }
+          : {}),
+      } satisfies Partial<SpecPump>);
     }
 
     return {
       spec_pump_id: this.specPumpId,
-      spec_pump: {
-        id: this.specPumpId ?? 0,
-        pump_application: PUMP_APPLICATION_BY_CATEGORY[categoryId] ?? 'สปริงเกอร์',
-        drive_type: driveType,
-        motor_brand: '',
-        motor_model: usesDieselEngine
-          ? (value.diesel_engine_model ?? '')
-          : (value.motor_model ?? ''),
-        power_rating: enginePower ? Number(enginePower) : null,
-        power_unit: 'HP',
-        motor_rpm: categoryId === 12 ? String(value.rpm ?? '') : '',
-        pump_brand: this.findBrandName(this.getPumpBrandId(value, categoryId)),
-        pump_model: this.getPumpModel(value, categoryId),
-        flow_rate: this.getPumpFlowRate(value, categoryId),
-        flow_rate_unit: this.getPumpFlowRateUnit(value, categoryId),
-        pressure_tank_capacity: String(value.pressure_tank_capacity ?? ''),
-        jockey_pump_specs: '',
-        battery_specs: value.battery ?? '',
-      },
+      spec_pump: spec,
     };
-  }
-
-  private getPumpBrandId(value: AssetFormValue, categoryId: number) {
-    if (categoryId === 6) return value.fire_pump_brand;
-    if (categoryId === 7) return value.blower_brand;
-    return value.pump_brand;
-  }
-
-  private getPumpModel(value: AssetFormValue, categoryId: number): string {
-    switch (categoryId) {
-      case 6:
-        return value.fire_pump_model ?? '';
-      case 7:
-        return value.blower_model ?? '';
-      case 11:
-      case 12:
-        return value.water_pump_model ?? '';
-      default:
-        return value.pump_model ?? '';
-    }
-  }
-
-  private getPumpFlowRate(value: AssetFormValue, categoryId: number): string {
-    if ([4, 5, 10].includes(categoryId)) {
-      return `${value.flow_rate_min ?? ''}-${value.flow_rate_max ?? ''}`;
-    }
-    if (categoryId === 6) return String(value.fire_pump_flow_rate ?? '');
-    if (categoryId === 7) return String(value.blower_airflow_capacity ?? '');
-    return String(value.flow_rate ?? '');
-  }
-
-  private getPumpFlowRateUnit(value: AssetFormValue, categoryId: number): string {
-    if (categoryId === 6) return 'm3/hr';
-    if (categoryId === 7) return value.blower_airflow_capacity_unit ?? '';
-    return 'l/min';
-  }
-
-  private findBrandName(brandId: number | null): string {
-    return this.brands.find((brand) => brand.id === brandId)?.name ?? '';
   }
 
   private buildPaddleWheelSpec(value: AssetFormValue): Partial<AssetDraft> {
@@ -608,47 +913,88 @@ export class AssetForm implements OnInit, OnDestroy {
       spec_paddle_wheel_id: this.specPaddleWheelId,
       spec_paddle_wheel: {
         id: this.specPaddleWheelId ?? 0,
-        power_type: '',
-        motor_brand: '',
-        model: value.motor_model ?? '',
-        power_rating: String(value.motor_power_hp ?? ''),
-        power_unit: 'HP',
-        flow_rate: String(value.flow_rate ?? ''),
-        rpm_energy_source: `${value.rpm ?? ''} RPM; ${value.voltage ?? ''} V; Phase ${value.phase ?? ''}`,
+        power_type: value.paddle_power_type ?? '',
+        unit_number: value.paddle_unit_number,
+        motor_brand: value.paddle_motor_brand ?? '',
+        motor_model: value.paddle_motor_model ?? '',
+        power_rating: value.paddle_power_rating ?? '',
+        power_rating_unit: value.paddle_power_rating_unit ?? '',
+        energy_source_rpm: value.paddle_energy_source_rpm ?? '',
+        voltage: value.paddle_voltage ?? '',
+        phase: value.paddle_phase ?? '',
+        model: this.paddleWheelSpec?.model ?? '',
+        power_unit: this.paddleWheelSpec?.power_unit ?? '',
+        flow_rate: this.paddleWheelSpec?.flow_rate ?? '',
+        rpm_energy_source: this.paddleWheelSpec?.rpm_energy_source ?? '',
       },
     };
   }
 
   private buildFireAlarmSpec(value: AssetFormValue): Partial<AssetDraft> {
     if (![13, 14].includes(value.category_id ?? 0)) return {};
+    const defaultSystemType = value.category_id === 13 ? 'แจ้งเหตุเพลิงไหม้' : 'ดับเพลิงชะลอ';
     return {
       spec_fire_alarm_id: this.specFireAlarmId,
       spec_fire_alarm: {
         id: this.specFireAlarmId ?? 0,
-        system_type: value.category_id === 13 ? 'แจ้งเหตุเพลิงไหม้' : 'ดับเพลิงชะลอ',
-        fcp_brand: '',
+        system_type:
+          (value.category_id === this.originalFireAlarmCategoryId
+            ? this.fireAlarmSystemType
+            : null) ?? defaultSystemType,
+        fcp_brand: value.fire_alarm_fcp_brand ?? '',
         fcp_model: value.fcp_model ?? '',
-        cabinet_count: value.cabinet_total ? Number(value.cabinet_total) : null,
-        annunciator_brand:
-          this.brands.find((brand) => brand.id === value.annuciator_brand)?.name ?? '',
-        battery_specs: value.battery ?? '',
+        cabinet_count: value.fire_alarm_cabinet_count,
+        annunciator_brand: value.fire_alarm_annunciator_brand ?? '',
+        battery_specs: value.fire_alarm_battery_specs ?? '',
       },
     };
   }
 
   private populateForm(asset: Asset): void {
     const categoryId = asset.category_id ?? 0;
-    const pumpFlowRate = asset.spec_pump?.flow_rate ?? '';
-    const flowRateRange = this.parseFlowRateRange(pumpFlowRate);
-    const paddleWheelEnergy = this.parsePaddleWheelEnergySource(
-      asset.spec_paddle_wheel?.rpm_energy_source ?? '',
-    );
-    let rpm = 0;
-    if (categoryId === 9) {
-      rpm = Number(paddleWheelEnergy.rpm) || 0;
-    } else if (categoryId === 12) {
-      rpm = Number(asset.spec_pump?.motor_rpm) || 0;
-    }
+    const pump = asset.spec_pump;
+    const legacyPump = pump && !('unit_number' in pump) ? pump : null;
+    this.originalPumpCategoryId = categoryId;
+    this.commonPumpSpec =
+      PUMP_CATEGORY_IDS.has(categoryId) && pump && 'unit_number' in pump ? pump : null;
+    this.legacyPumpSpec = [10, 11, 12, 15].includes(categoryId) ? legacyPump : null;
+    this.assetUnitNumber = asset.unit_number ?? '';
+    this.assetModel = asset.model ?? '';
+    this.originalFireAlarmCategoryId = categoryId;
+    this.fireAlarmSystemType = [13, 14].includes(categoryId)
+      ? (asset.spec_fire_alarm?.system_type ?? null)
+      : null;
+    this.paddleWheelSpec = categoryId === 9 ? asset.spec_paddle_wheel : null;
+    const sprinklerLegacy = categoryId === 10 && pump && (!('type' in pump) || pump.type == null);
+    const sprinklerFlow = categoryId === 10 ? (pump?.flow_rate ?? '') : '';
+    const legacyRangeMatch = sprinklerFlow.match(/^\s*([+-]?\d+)\s*-\s*([+-]?\d+)\s*$/);
+    const legacyMin = legacyRangeMatch ? Number(legacyRangeMatch[1]) : null;
+    const legacyMax = legacyRangeMatch ? Number(legacyRangeMatch[2]) : null;
+    const validLegacyRange =
+      legacyMin !== null &&
+      legacyMax !== null &&
+      Number.isSafeInteger(legacyMin) &&
+      Number.isSafeInteger(legacyMax);
+    this.legacySprinklerFlowWarning = sprinklerFlow && !validLegacyRange ? sprinklerFlow : '';
+    this.legacyRatedPumpFlow = [11, 12].includes(categoryId) ? (pump?.flow_rate ?? '') : '';
+    this.legacyEnginePumpBattery = categoryId === 11 ? (pump?.battery_specs ?? '') : '';
+    this.legacyJockeyPumpSpecs = categoryId === 15 ? (pump?.jockey_pump_specs ?? '') : '';
+    const useLegacyRange =
+      sprinklerLegacy &&
+      !(this.commonPumpSpec?.flow_rate_min || this.commonPumpSpec?.flow_rate_max) &&
+      validLegacyRange;
+    const legacyEnergy = this.paddleWheelSpec?.rpm_energy_source ?? '';
+    const paddleWheelEnergy = this.parsePaddleWheelEnergySource(legacyEnergy);
+    this.legacyPaddleEnergyWarning = legacyEnergy && !paddleWheelEnergy ? legacyEnergy : '';
+    const legacyUnit = /^\s*[+-]?\d+\s*$/.test(this.assetUnitNumber)
+      ? Number(this.assetUnitNumber)
+      : null;
+    const hasNewPaddleFields =
+      this.paddleWheelSpec?.motor_model != null ||
+      this.paddleWheelSpec?.power_rating_unit != null ||
+      this.paddleWheelSpec?.energy_source_rpm != null ||
+      this.paddleWheelSpec?.voltage != null ||
+      this.paddleWheelSpec?.phase != null;
     this.specTransformerId = asset.spec_transformer_id ?? asset.spec_transformer?.id ?? null;
     this.specGeneratorId = asset.spec_generator_id ?? asset.spec_generator?.id ?? null;
     this.specElectricalPanelId =
@@ -667,88 +1013,153 @@ export class AssetForm implements OnInit, OnDestroy {
       no: asset.asset_no,
       tag: asset.asset_tag,
       unit_number: Number(asset.unit_number) || 0,
-      diesel_engine_model: [6, 11].includes(categoryId) ? (asset.spec_pump?.motor_model ?? '') : '',
-      diesel_engine_power_hp: [6, 11].includes(categoryId)
-        ? (asset.spec_pump?.power_rating ?? 0)
-        : 0,
-      fire_pump_model: categoryId === 6 ? (asset.spec_pump?.pump_model ?? '') : '',
-      fire_pump_flow_rate: categoryId === 6 ? Number(pumpFlowRate) || 0 : 0,
-      blower_model: categoryId === 7 ? (asset.spec_pump?.pump_model ?? '') : '',
-      blower_airflow_capacity: categoryId === 7 ? Number(pumpFlowRate) || 0 : 0,
-      blower_airflow_capacity_unit: categoryId === 7 ? (asset.spec_pump?.flow_rate_unit ?? '') : '',
+      paddle_power_type: this.paddleWheelSpec?.power_type ?? '',
+      paddle_unit_number:
+        this.paddleWheelSpec?.unit_number ??
+        (!hasNewPaddleFields && legacyUnit !== null && Number.isSafeInteger(legacyUnit)
+          ? legacyUnit
+          : null),
+      paddle_motor_brand: this.paddleWheelSpec?.motor_brand ?? '',
+      paddle_motor_model: this.paddleWheelSpec?.motor_model ?? this.paddleWheelSpec?.model ?? '',
+      paddle_power_rating: this.paddleWheelSpec?.power_rating ?? '',
+      paddle_power_rating_unit:
+        this.paddleWheelSpec?.power_rating_unit ?? this.paddleWheelSpec?.power_unit ?? 'HP',
+      paddle_energy_source_rpm:
+        this.paddleWheelSpec?.energy_source_rpm ?? paddleWheelEnergy?.rpm ?? '',
+      paddle_voltage: this.paddleWheelSpec?.voltage ?? paddleWheelEnergy?.voltage ?? '',
+      paddle_phase: this.paddleWheelSpec?.phase ?? paddleWheelEnergy?.phase ?? '',
+      common_pump_unit_number: this.commonPumpSpec?.unit_number ?? 0,
+      jockey_pump_brand: categoryId === 15 ? (this.commonPumpSpec?.jockey_pump_brand ?? '') : '',
+      jockey_pump_model: categoryId === 15 ? (this.commonPumpSpec?.jockey_pump_model ?? '') : '',
+      jockey_pump_power:
+        categoryId === 15 ? (this.commonPumpSpec?.jockey_pump_power ?? null) : null,
+      jockey_pump_power_unit:
+        categoryId === 15 ? (this.commonPumpSpec?.jockey_pump_power_unit ?? '') : '',
+      common_pump_motor_brand:
+        this.commonPumpSpec?.motor_brand ?? this.legacyPumpSpec?.motor_brand ?? '',
+      common_pump_power_hp: this.commonPumpSpec?.power_hp ?? null,
+      common_pump_brand: this.commonPumpSpec?.pump_brand ?? this.legacyPumpSpec?.pump_brand ?? '',
+      common_pump_flow_rate_min: useLegacyRange
+        ? legacyMin
+        : (this.commonPumpSpec?.flow_rate_min ?? 0),
+      common_pump_flow_rate_max: useLegacyRange
+        ? legacyMax
+        : (this.commonPumpSpec?.flow_rate_max ?? 0),
+      common_pump_flow_rate_unit:
+        this.commonPumpSpec?.flow_rate_unit ?? this.legacyPumpSpec?.flow_rate_unit ?? 'l/min',
+      sprinkler_type: categoryId === 10 && pump && 'type' in pump ? (pump.type ?? '') : '',
+      sprinkler_power_rating: categoryId === 10 ? (pump?.power_rating ?? null) : null,
+      sprinkler_power_rating_unit:
+        categoryId === 10 && pump
+          ? sprinklerLegacy
+            ? this.commonPumpSpec?.power_rating_unit || pump.power_unit || 'HP'
+            : (this.commonPumpSpec?.power_rating_unit ?? 'HP')
+          : 'HP',
+      rated_pump_power_rating: [11, 12].includes(categoryId) ? (pump?.power_rating ?? null) : null,
+      rated_pump_power_rating_unit:
+        [11, 12].includes(categoryId) && pump
+          ? this.commonPumpSpec?.power_rating_unit || pump.power_unit || ''
+          : 'HP',
+      submersible_location_point:
+        categoryId === 8 ? (this.commonPumpSpec?.location_point ?? '') : '',
+      submersible_power_rating:
+        categoryId === 8 ? (this.commonPumpSpec?.power_rating ?? null) : null,
+      submersible_power_rating_unit:
+        categoryId === 8 ? (this.commonPumpSpec?.power_rating_unit ?? 'HP') : 'HP',
+      booster_pressure_tank_capacity: this.commonPumpSpec?.pressure_tank_capacity ?? '',
+      booster_pressure_tank_capacity_unit: this.commonPumpSpec?.pressure_tank_capacity_unit ?? 'L',
+      diesel_engine_brand: categoryId === 6 ? (this.commonPumpSpec?.diesel_engine_brand ?? '') : '',
+      diesel_engine_model: categoryId === 6 ? (this.commonPumpSpec?.diesel_engine_model ?? '') : '',
+      diesel_engine_power:
+        categoryId === 6 ? (this.commonPumpSpec?.diesel_engine_power ?? null) : null,
+      diesel_engine_power_unit:
+        categoryId === 6 ? (this.commonPumpSpec?.diesel_engine_power_unit ?? 'HP') : 'HP',
+      fire_pump_brand: categoryId === 6 ? (this.commonPumpSpec?.fire_pump_brand ?? '') : '',
+      fire_pump_model: categoryId === 6 ? (this.commonPumpSpec?.fire_pump_model ?? '') : '',
+      fire_pump_flow_rate: categoryId === 6 ? (this.commonPumpSpec?.flow_rate ?? '') : '',
+      fire_pump_flow_rate_unit:
+        categoryId === 6 ? (this.commonPumpSpec?.flow_rate_unit ?? 'm3/hr') : 'm3/hr',
+      fire_battery_units: categoryId === 6 ? (this.commonPumpSpec?.battery_units ?? null) : null,
+      fire_battery_brand: categoryId === 6 ? (this.commonPumpSpec?.battery_brand ?? '') : '',
+      fire_battery_model: categoryId === 6 ? (this.commonPumpSpec?.battery_model ?? '') : '',
+      fire_battery_voltage:
+        categoryId === 6 ? (this.commonPumpSpec?.battery_voltage ?? null) : null,
+      fire_battery_capacity:
+        categoryId === 6 ? (this.commonPumpSpec?.battery_capacity ?? null) : null,
+      blower_brand: categoryId === 7 ? (this.commonPumpSpec?.blower_brand ?? '') : '',
+      blower_model: categoryId === 7 ? (this.commonPumpSpec?.blower_model ?? '') : '',
+      blower_airflow_capacity:
+        categoryId === 7 ? (this.commonPumpSpec?.air_flow_capacity ?? null) : null,
+      blower_airflow_capacity_unit:
+        categoryId === 7 ? (this.commonPumpSpec?.air_flow_capacity_unit ?? '') : '',
       tr_type: asset.spec_transformer?.transformer_type ?? '',
       rate_capacity: asset.spec_transformer?.rated_capacity_kva ?? '',
       protection_equipment: asset.spec_transformer?.hv_protection_equipment ?? '',
       main_type: asset.spec_electrical_panel?.main_type ?? '',
-      rate_current: asset.spec_electrical_panel?.rate_current
-        ? String(asset.spec_electrical_panel.rate_current)
-        : '',
+      rate_current: asset.spec_electrical_panel?.rate_current ?? null,
+      unit_rate_current: asset.spec_electrical_panel?.unit_rate_current ?? 'A',
+      panel_brand: asset.spec_electrical_panel?.brand ?? '',
+      in_iu: asset.spec_electrical_panel?.in_iu ?? '',
+      ue: asset.spec_electrical_panel?.ue ?? '',
+      icu: asset.spec_electrical_panel?.icu ?? '',
+      ics: asset.spec_electrical_panel?.ics ?? '',
+      icw: asset.spec_electrical_panel?.icw ?? '',
+      uimp: asset.spec_electrical_panel?.uimp ?? '',
+      hz: asset.spec_electrical_panel?.hz ?? '50Hz',
+      cat_type: asset.spec_electrical_panel?.cat_type ?? '',
+      l_setting: asset.spec_electrical_panel?.l_setting ?? '',
+      time_of_l: asset.spec_electrical_panel?.time_of_l ?? '',
+      s_setting: asset.spec_electrical_panel?.s_setting ?? '',
+      engine_brand: asset.spec_generator?.engine_brand ?? '',
       engine_model: asset.spec_generator?.engine_model ?? '',
-      engine_power_hp: asset.spec_generator?.engine_power_hp ?? 0,
-      engine_power_kw: asset.spec_generator?.engine_power_kw ?? 0,
+      engine_power_hp: asset.spec_generator?.engine_power_hp ?? null,
+      engine_power_kw: asset.spec_generator?.engine_power_kw ?? null,
+      alternative_brand: asset.spec_generator?.alternator_brand ?? '',
       alternative_model: asset.spec_generator?.alternator_model ?? '',
-      base_rating_kva: asset.spec_generator?.base_rating_kva ?? 0,
-      base_rating_kw: asset.spec_generator?.base_rating_kw ?? 0,
-      fuel_tank_capacity: asset.spec_generator?.fuel_tank_capacity ?? 0,
-      motor_model:
-        categoryId === 9
-          ? (asset.spec_paddle_wheel?.model ?? '')
-          : (asset.spec_pump?.motor_model ?? ''),
-      motor_power_hp:
-        categoryId === 9
-          ? Number(asset.spec_paddle_wheel?.power_rating) || 0
-          : (asset.spec_pump?.power_rating ?? 0),
+      base_rating_kva: asset.spec_generator?.base_rating_kva ?? null,
+      base_rating_kw: asset.spec_generator?.base_rating_kw ?? null,
+      fuel_tank_capacity: asset.spec_generator?.fuel_tank_capacity ?? null,
+      battery_units:
+        categoryId === 11
+          ? (this.commonPumpSpec?.battery_units ?? null)
+          : (asset.spec_generator?.battery_units ?? null),
+      battery_brand:
+        categoryId === 11
+          ? (this.commonPumpSpec?.battery_brand ?? '')
+          : (asset.spec_generator?.battery_brand ?? ''),
+      battery_model:
+        categoryId === 11
+          ? (this.commonPumpSpec?.battery_model ?? '')
+          : (asset.spec_generator?.battery_model ?? ''),
+      battery_voltage:
+        categoryId === 11
+          ? (this.commonPumpSpec?.battery_voltage ?? null)
+          : (asset.spec_generator?.battery_voltage ?? null),
+      battery_capacity:
+        categoryId === 11
+          ? (this.commonPumpSpec?.battery_capacity ?? null)
+          : (asset.spec_generator?.battery_capacity ?? null),
+      motor_model: asset.spec_pump?.motor_model ?? '',
       pump_model: asset.spec_pump?.pump_model ?? '',
-      flow_rate_min: flowRateRange.min,
-      flow_rate_max: flowRateRange.max,
-      flow_rate: categoryId === 9 ? (asset.spec_paddle_wheel?.flow_rate ?? '') : pumpFlowRate,
-      pressure_tank_capacity: asset.spec_pump?.pressure_tank_capacity
-        ? Number(asset.spec_pump.pressure_tank_capacity)
-        : 0,
-      battery: asset.spec_pump?.battery_specs ?? asset.spec_fire_alarm?.battery_specs ?? '',
-      water_pump_model: asset.spec_pump?.pump_model ?? '',
+      fire_alarm_fcp_brand: asset.spec_fire_alarm?.fcp_brand ?? '',
       fcp_model: asset.spec_fire_alarm?.fcp_model ?? '',
-      cabinet_total: asset.spec_fire_alarm?.cabinet_count ?? 0,
-      rpm,
-      voltage: categoryId === 9 ? Number(paddleWheelEnergy.voltage) || 0 : 0,
-      phase: categoryId === 9 ? Number(paddleWheelEnergy.phase) || 0 : 0,
+      fire_alarm_cabinet_count: asset.spec_fire_alarm?.cabinet_count ?? null,
+      fire_alarm_annunciator_brand: asset.spec_fire_alarm?.annunciator_brand ?? '',
+      fire_alarm_battery_specs: asset.spec_fire_alarm?.battery_specs ?? '',
     });
 
     this.assetForm.controls.category_id.setValue(categoryId, { emitEvent: false });
-    let pumpBrandSelection: Record<string, string>;
-    if (asset.category_id === 6) {
-      pumpBrandSelection = { fire_pump_brand: asset.spec_pump?.pump_brand ?? '' };
-    } else if (asset.category_id === 7) {
-      pumpBrandSelection = { blower_brand: asset.spec_pump?.pump_brand ?? '' };
-    } else {
-      pumpBrandSelection = { pump_brand: asset.spec_pump?.pump_brand ?? '' };
-    }
-
-    this.pendingBrandSelections = {
-      alternative_brand: asset.spec_generator?.alternator_brand ?? '',
-      annuciator_brand: asset.spec_fire_alarm?.annunciator_brand ?? '',
-      ...pumpBrandSelection,
-    };
     this.loadBrands(asset.category_id ?? 0, asset.brand_id ?? 0);
     this.loadHistory(asset.id);
-  }
-
-  private parseFlowRateRange(flowRate: string): { min: string; max: string } {
-    const separatorIndex = flowRate.indexOf('-', 1);
-    if (separatorIndex < 0) return { min: '', max: '' };
-    return {
-      min: flowRate.slice(0, separatorIndex),
-      max: flowRate.slice(separatorIndex + 1),
-    };
   }
 
   private parsePaddleWheelEnergySource(source: string): {
     rpm: string;
     voltage: string;
     phase: string;
-  } {
+  } | null {
     const match = source.match(/^\s*(.*?)\s*RPM;\s*(.*?)\s*V;\s*Phase\s*(.*?)\s*$/);
-    if (!match) return { rpm: '', voltage: '', phase: '' };
+    if (!match) return null;
     return { rpm: match[1], voltage: match[2], phase: match[3] };
   }
 
@@ -838,12 +1249,6 @@ export class AssetForm implements OnInit, OnDestroy {
         if (!this.brands.some((brand) => brand.id === preferredBrandId)) {
           this.assetForm.controls.brand_id.setValue(0, { emitEvent: false });
         }
-        for (const [control, name] of Object.entries(this.pendingBrandSelections)) {
-          if (!name) continue;
-          const match = this.brands.find((brand) => brand.name === name);
-          this.assetForm.get(control)?.setValue(match?.id ?? 0, { emitEvent: false });
-        }
-        this.pendingBrandSelections = {};
         this.changeDetector.markForCheck();
       },
       error: (error: HttpErrorResponse) => {

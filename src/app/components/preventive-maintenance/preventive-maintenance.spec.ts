@@ -253,7 +253,7 @@ describe('PreventiveMaintenance', () => {
       repeatInterval: 'daily',
     }));
     expect(component['records']()).toHaveLength(2);
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
   });
 
   it('previews existing and new media and saves work details with plan changes', async () => {
@@ -314,7 +314,7 @@ describe('PreventiveMaintenance', () => {
     }));
     expect(service.uploadAttachments).toHaveBeenCalledWith(7, [image, video]);
     expect(component['records']()[0].workLog).toContain('ผลตรวจใหม่');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
   });
 
   it('keeps failed uploads for retry and warns before leaving', async () => {
@@ -343,7 +343,7 @@ describe('PreventiveMaintenance', () => {
     component['savePlan']();
     fixture.detectChanges();
     expect(service.uploadAttachments).toHaveBeenCalledTimes(2);
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
   });
 
   it('saves work details without attachments through the combined button', async () => {
@@ -359,7 +359,7 @@ describe('PreventiveMaintenance', () => {
       workLog: expect.stringContaining('ตรวจเรียบร้อย'),
     }));
     expect(service.uploadAttachments).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
   });
 
   it('validates changed work details before saving plan changes', async () => {
@@ -385,7 +385,7 @@ describe('PreventiveMaintenance', () => {
     expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
       serviceDate: new Date(2030, 0, 15, 10, 0).toISOString(),
     }));
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
   });
 
   it('prevents exiting during a combined save and preserves changes on failure', async () => {
@@ -400,7 +400,7 @@ describe('PreventiveMaintenance', () => {
     component['planForm'].patchValue({ time: '10:00' });
     component['savePlan']();
     fixture.detectChanges();
-    expect((fixture.nativeElement.querySelector('.close-button') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('.dialog-actions .secondary-button') as HTMLButtonElement).disabled).toBe(true);
     expect((fixture.nativeElement.querySelector('.calendar-form-fields') as HTMLFieldSetElement).disabled).toBe(true);
     component['closeForm']();
     expect(component['isFormOpen']()).toBe(true);
@@ -423,7 +423,7 @@ describe('PreventiveMaintenance', () => {
     fixture.detectChanges();
     expect(window.confirm).toHaveBeenCalledTimes(1);
     expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน PM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
   });
 
   it('shows completed PM calendar entries in green without changing open entries', async () => {
@@ -447,7 +447,7 @@ describe('PreventiveMaintenance', () => {
     component['editRecord'](component['records']()[0]);
     fixture.detectChanges();
     const dialogClose = () => Array.from(
-      fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>,
+      fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>,
     ).find((button) => button.textContent?.trim() === 'ปิดงาน');
     expect(dialogClose()).toBeDefined();
     currentUser.set({ id: 2, username: 'tech', fullName: 'Tech', role: 'Technician', isActive: true });
@@ -460,7 +460,7 @@ describe('PreventiveMaintenance', () => {
     dialogClose()!.click();
     fixture.detectChanges();
     expect(service.update).toHaveBeenCalledWith(7, { isCompleted: true });
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
     for (const view of ['month', 'week'] as const) {
       component['setView'](view);
       fixture.detectChanges();
@@ -475,7 +475,7 @@ describe('PreventiveMaintenance', () => {
     component['editRecord'](component['records']()[0]);
     component['planForm'].markAsDirty();
     fixture.detectChanges();
-    const close = Array.from(fixture.nativeElement.querySelectorAll('.event-dialog button') as NodeListOf<HTMLButtonElement>)
+    const close = Array.from(fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>)
       .find((button) => button.textContent?.trim() === 'ปิดงาน');
     close!.click();
     expect(service.update).not.toHaveBeenCalled();
@@ -484,7 +484,7 @@ describe('PreventiveMaintenance', () => {
     service.update.mockReturnValue(throwError(() => ({ status: 403, error: { error: 'ไม่มีสิทธิ์ปิดงาน' } })));
     close!.click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.event-dialog')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('ไม่มีสิทธิ์ปิดงาน');
     expect(refresh).toHaveBeenCalled();
   });
@@ -496,7 +496,7 @@ describe('PreventiveMaintenance', () => {
     close.click();
     fixture.detectChanges();
     expect(service.update).toHaveBeenCalledWith(7, { isCompleted: true });
-    expect(fixture.nativeElement.querySelector('.event-dialog')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
     expect(fixture.nativeElement.querySelector('.calendar-event.completed')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.close-job-button')).toBeNull();
   });
