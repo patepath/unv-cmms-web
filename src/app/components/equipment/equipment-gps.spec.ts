@@ -6,15 +6,15 @@ import { vi } from 'vitest';
 import { AssetService } from '../../services/asset.service';
 import { ServiceRecordService } from '../../services/service-record.service';
 import { WorkOrderService } from '../../services/work-order.service';
-import { OmPhoneForm } from '../om-phone-form/om-phone-form';
 import { PmPhoneForm } from '../pm-phone-form/pm-phone-form';
+import { OmPhoneForm } from '../om-phone-form/om-phone-form';
 import { Equipment } from './equipment';
 
 describe('equipment GPS navigation', () => {
   const record = {
     id: 5,
     assetId: 1,
-    recordType: 'PM' as const,
+    recordType: 'OM' as const,
     serviceDate: new Date().toISOString(),
     details: 'ตรวจเครื่อง',
     workLog: '',
@@ -46,8 +46,8 @@ describe('equipment GPS navigation', () => {
       providers: [
         provideRouter([
           { path: 'equipment/:equipmentCode', component: Equipment },
-          { path: 'pm-phone-frm', component: PmPhoneForm },
           { path: 'om-phone-frm', component: OmPhoneForm },
+          { path: 'pm-phone-frm', component: PmPhoneForm },
         ]),
         {
           provide: AssetService,
@@ -59,7 +59,7 @@ describe('equipment GPS navigation', () => {
         {
           provide: ServiceRecordService,
           useValue: {
-            getByAssetIdAndType: (_id: number, type: 'OM' | 'PM') =>
+            getByAssetIdAndType: (_id: number, type: 'PM' | 'OM') =>
               of([{ ...record, recordType: type }]),
             getAttachments: () => of([]),
             update,
@@ -214,16 +214,16 @@ describe('equipment GPS navigation', () => {
   });
 
   it(
-    'passes the displayed equipment coordinates to OM without saving automatically',
+    'passes the displayed equipment coordinates to PM without saving automatically',
     async () => {
       const harness = await RouterTestingHarness.create();
       await harness.navigateByUrl('/equipment/A1', Equipment);
       expect(harness.routeNativeElement?.textContent).toContain('13.123456, 100.654321');
-      (harness.routeNativeElement?.querySelector('.om-button') as HTMLAnchorElement).click();
+      (harness.routeNativeElement?.querySelector('.pm-button') as HTMLAnchorElement).click();
       await harness.fixture.whenStable();
       harness.detectChanges();
 
-      (harness.routeNativeElement?.querySelector('.om-job') as HTMLButtonElement).click();
+      (harness.routeNativeElement?.querySelector('.pm-job') as HTMLButtonElement).click();
       harness.detectChanges();
       expect(harness.routeNativeElement?.textContent).toContain(
         'พิกัดจากหน้าเครื่องจักร: 13.123456, 100.654321',
@@ -236,7 +236,7 @@ describe('equipment GPS navigation', () => {
       expect(update).toHaveBeenCalledWith(
         5,
         expect.objectContaining({
-          recordType: 'OM',
+          recordType: 'PM',
           latitude: 13.123456,
           longitude: 100.654321,
         }),
@@ -244,7 +244,7 @@ describe('equipment GPS navigation', () => {
     },
   );
 
-  it('passes the displayed stored coordinates to OM', async () => {
+  it('passes the displayed stored coordinates to PM', async () => {
     getByEquipmentCode.mockReturnValue(of({
       id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [],
       latitude: 0, longitude: 100.123456,
@@ -253,10 +253,10 @@ describe('equipment GPS navigation', () => {
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } });
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/equipment/A1', Equipment);
-    (harness.routeNativeElement?.querySelector('.om-button') as HTMLAnchorElement).click();
+    (harness.routeNativeElement?.querySelector('.pm-button') as HTMLAnchorElement).click();
     await harness.fixture.whenStable();
     harness.detectChanges();
-    (harness.routeNativeElement?.querySelector('.om-job') as HTMLButtonElement).click();
+    (harness.routeNativeElement?.querySelector('.pm-job') as HTMLButtonElement).click();
     harness.detectChanges();
     expect(harness.routeNativeElement?.textContent)
       .toContain('พิกัดจากหน้าเครื่องจักร: 0.000000, 100.123456');
@@ -264,7 +264,7 @@ describe('equipment GPS navigation', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('loads current GPS in PM instead of using the equipment page coordinates', async () => {
+  it('loads current GPS in OM instead of using the equipment page coordinates', async () => {
     getByEquipmentCode.mockReturnValue(of({
       id: 1, equipment_code: 'A1', category: {}, brand: {}, buildings: [],
       latitude: 0, longitude: 100.123456,
@@ -276,7 +276,7 @@ describe('equipment GPS navigation', () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/equipment/A1', Equipment);
     expect(getCurrentPosition).not.toHaveBeenCalled();
-    (harness.routeNativeElement?.querySelector('.pm-button') as HTMLAnchorElement).click();
+    (harness.routeNativeElement?.querySelector('.om-button') as HTMLAnchorElement).click();
     await harness.fixture.whenStable();
     harness.detectChanges();
     expect(getCurrentPosition).toHaveBeenCalledOnce();

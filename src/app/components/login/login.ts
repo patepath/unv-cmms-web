@@ -48,7 +48,7 @@ export class Login {
       next: () => {
         this.isLoading.set(false);
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-        const mobilePaths = ['/workorder-phone-frm', '/om-phone-frm', '/pm-phone-frm'];
+        const mobilePaths = ['/workorder-phone-frm', '/pm-phone-frm', '/om-phone-frm'];
         const validReturnUrl = returnUrl?.startsWith('/') &&
           !returnUrl.startsWith('//') &&
           !/[\\\x00-\x1f\x7f]/.test(returnUrl) &&

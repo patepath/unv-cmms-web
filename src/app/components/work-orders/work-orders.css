@@ -1,4 +1,4 @@
-@import '../operative-maintenance/operative-maintenance.css';
+@import '../preventive-maintenance/preventive-maintenance.css';
 
 .event-dialog fieldset:not(.work-completion-section) {
   display: grid;

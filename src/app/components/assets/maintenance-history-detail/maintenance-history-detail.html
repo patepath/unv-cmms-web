@@ -1,4 +1,4 @@
-<main class="pm-detail">
+<main class="maintenance-detail">
   @if (previewImage; as image) {
     <app-image-lightbox [src]="image.src" [alt]="image.alt" (closed)="previewImage = null" />
   }
@@ -53,7 +53,7 @@
           }
         }
         <div>
-          <dt>{{ historyType === 'PM' ? 'รายการบำรุงรักษา' : 'รายละเอียดงาน' }}</dt>
+          <dt>{{ historyType === 'OM' ? 'รายการบำรุงรักษา' : 'รายละเอียดงาน' }}</dt>
           <dd class="multiline">{{ job.details || '-' }}</dd>
         </div>
         <div>
@@ -99,9 +99,9 @@
       </dl>
     </section>
 
-    @if (!isWorkOrder(job) && job.pmChecklist; as checklist) {
-      <section class="detail-card" aria-label="ผลการตรวจเช็ค PM">
-        <h2>ผลการตรวจเช็ค PM</h2>
+    @if (!isWorkOrder(job) && job.omChecklist; as checklist) {
+      <section class="detail-card" aria-label="ผลการตรวจเช็ค OM">
+        <h2>ผลการตรวจเช็ค OM</h2>
         <p>{{ checklist.formCode }} · {{ checklist.formName }}</p>
         @for (item of checklist.items; track item.id) {
           <div>

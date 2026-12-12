@@ -10,13 +10,13 @@ import { AssetService } from '../../../services/asset.service';
 import { AuthService } from '../../../services/auth.service';
 import { Attachment, ServiceRecordService } from '../../../services/service-record.service';
 import { WorkOrder, WorkOrderService } from '../../../services/work-order.service';
-import { PmHistoryDetail } from './pm-history-detail';
+import { MaintenanceHistoryDetail } from './maintenance-history-detail';
 
-describe('PmHistoryDetail', () => {
+describe('MaintenanceHistoryDetail', () => {
   const record: ServiceRecord = {
     id: 5,
     assetId: 1,
-    recordType: 'PM',
+    recordType: 'OM',
     serviceDate: '2026-03-02T09:00:00Z',
     details: 'ตรวจเครื่อง',
     workLog: 'ผลการตรวจ\nเรียบร้อย',
@@ -44,7 +44,7 @@ describe('PmHistoryDetail', () => {
     createdAt: '2026-03-01T10:00:00Z', updatedAt: '2026-03-02T10:00:00Z',
   };
 
-  async function setup(historyType: 'PM' | 'OM' | 'Work Order' = 'PM') {
+  async function setup(historyType: 'OM' | 'PM' | 'Work Order' = 'OM') {
     const params = new BehaviorSubject(convertToParamMap({ id: '5' }));
     const service = {
       getById: vi.fn().mockReturnValue(of(record)),
@@ -68,7 +68,7 @@ describe('PmHistoryDetail', () => {
     };
     const assetService = { get: vi.fn().mockReturnValue(of({ equipment_code: 'TP-N201' })) };
     await TestBed.configureTestingModule({
-      imports: [PmHistoryDetail],
+      imports: [MaintenanceHistoryDetail],
       providers: [
         { provide: ActivatedRoute, useValue: { paramMap: params, snapshot: { data: { historyType } } } },
         { provide: ServiceRecordService, useValue: service },
@@ -79,11 +79,11 @@ describe('PmHistoryDetail', () => {
     return { params, service, assetService, workOrderService };
   }
 
-  it('displays saved PM checklist results and criteria in history', async () => {
+  it('displays saved OM checklist results and criteria in history', async () => {
     const { service } = await setup();
     service.getById.mockReturnValueOnce(of({
       ...record,
-      pmChecklist: {
+      omChecklist: {
         formCode: 'FO-BGM-MAN-07',
         formName: 'เครื่องกำเนิดไฟฟ้า',
         items: [{
@@ -92,9 +92,9 @@ describe('PmHistoryDetail', () => {
         }],
       },
     }));
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
-    const result = fixture.nativeElement.querySelector('[aria-label="ผลการตรวจเช็ค PM"]');
+    const result = fixture.nativeElement.querySelector('[aria-label="ผลการตรวจเช็ค OM"]');
     expect(result.textContent).toContain('FO-BGM-MAN-07');
     expect(result.textContent).toContain('1500 RPM');
     expect(result.textContent).toContain('ผิดปกติ');
@@ -102,24 +102,24 @@ describe('PmHistoryDetail', () => {
     expect(result.textContent).toContain('ตรวจซ่อม');
   });
 
-  it('loads OM and rejects a PM record at the OM URL', async () => {
-    const { service, params } = await setup('OM');
-    service.getById.mockReturnValueOnce(of({ ...record, recordType: 'OM' }));
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+  it('loads PM and rejects a OM record at the PM URL', async () => {
+    const { service, params } = await setup('PM');
+    service.getById.mockReturnValueOnce(of({ ...record, recordType: 'PM' }));
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('รายละเอียดประวัติ OM');
+    expect(fixture.nativeElement.textContent).toContain('รายละเอียดประวัติ PM');
     expect(fixture.nativeElement.textContent).toContain('TP-N201');
     expect(fixture.nativeElement.querySelector('img').getAttribute('src')).toBe('/attachment/download/7');
     service.getById.mockReturnValueOnce(of(record));
     params.next(convertToParamMap({ id: '6' }));
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('ไม่พบประวัติ OM');
+    expect(fixture.nativeElement.textContent).toContain('ไม่พบประวัติ PM');
     expect(service.getAttachments).toHaveBeenCalledTimes(1);
   });
 
   it('loads Work Order details and uses its attachment preview and download URLs', async () => {
     const { service, workOrderService } = await setup('Work Order');
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     expect(workOrderService.getById).toHaveBeenCalledWith(5);
     expect(workOrderService.getAttachments).toHaveBeenCalledWith(5);
@@ -140,7 +140,7 @@ describe('PmHistoryDetail', () => {
   it('handles an unlinked Work Order and missing records', async () => {
     const { params, workOrderService, assetService } = await setup('Work Order');
     workOrderService.getById.mockReturnValueOnce(of({ ...order, assetId: null }));
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('ไม่ได้ระบุเครื่องจักร');
     expect(assetService.get).not.toHaveBeenCalled();
@@ -160,7 +160,7 @@ describe('PmHistoryDetail', () => {
     workOrderService.getById
       .mockReturnValueOnce(of(order))
       .mockReturnValueOnce(of({ ...order, id: 6, title: 'งานใหม่' }));
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     params.next(convertToParamMap({ id: '6' }));
     first.next([attachment(7, 'old.jpg', 'image/jpeg')]);
@@ -178,7 +178,7 @@ describe('PmHistoryDetail', () => {
 
   it('loads the selected record and shows its details and attachments', async () => {
     const { service, assetService } = await setup();
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     expect(service.getById).toHaveBeenCalledWith(5);
     expect(service.getAttachments).toHaveBeenCalledWith(5);
@@ -218,7 +218,7 @@ describe('PmHistoryDetail', () => {
     const { assetService } = await setup();
     assetService.get.mockReturnValueOnce(throwError(() => ({ status: 404 })));
     assetService.get.mockReturnValueOnce(of({ equipment_code: 'TP-N201' }));
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('ไม่พบข้อมูลเครื่องจักร');
     expect(fixture.nativeElement.textContent).toContain('ตรวจเครื่อง');
@@ -239,7 +239,7 @@ describe('PmHistoryDetail', () => {
     service.getById
       .mockReturnValueOnce(of(record))
       .mockReturnValueOnce(of({ ...record, id: 6, assetId: 2 }));
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('กำลังโหลดรหัสเครื่องจักร');
     params.next(convertToParamMap({ id: '6' }));
@@ -257,7 +257,7 @@ describe('PmHistoryDetail', () => {
       throwError(() => ({ error: { error: 'โหลดไฟล์ไม่สำเร็จ' } })),
     );
     service.getAttachments.mockReturnValueOnce(of([]));
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('โหลดไฟล์ไม่สำเร็จ');
     const retry = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
@@ -271,7 +271,7 @@ describe('PmHistoryDetail', () => {
 
   it('opens an image full screen with zoom, reset and keyboard close', async () => {
     await setup();
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     const preview = fixture.nativeElement.querySelector(
       '[aria-label="ดูรูป photo.jpg"]',
@@ -306,23 +306,23 @@ describe('PmHistoryDetail', () => {
     expect(document.activeElement).toBe(preview);
   });
 
-  it('rejects invalid IDs, missing records and non-PM records', async () => {
+  it('rejects invalid IDs, missing records and non-OM records', async () => {
     const { params, service } = await setup();
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     service.getById.mockClear();
     params.next(convertToParamMap({ id: '0' }));
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('รหัสประวัติ PM ไม่ถูกต้อง');
+    expect(fixture.nativeElement.textContent).toContain('รหัสประวัติ OM ไม่ถูกต้อง');
     expect(service.getById).not.toHaveBeenCalled();
     service.getById.mockReturnValueOnce(throwError(() => ({ status: 404 })));
     params.next(convertToParamMap({ id: '6' }));
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('ไม่พบประวัติ PM');
-    service.getById.mockReturnValueOnce(of({ ...record, recordType: 'OM' }));
+    expect(fixture.nativeElement.textContent).toContain('ไม่พบประวัติ OM');
+    service.getById.mockReturnValueOnce(of({ ...record, recordType: 'PM' }));
     params.next(convertToParamMap({ id: '7' }));
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('ไม่พบประวัติ PM');
+    expect(fixture.nativeElement.textContent).toContain('ไม่พบประวัติ OM');
   });
 
   it('does not show attachments from an earlier record after switching IDs', async () => {
@@ -333,7 +333,7 @@ describe('PmHistoryDetail', () => {
     service.getById
       .mockReturnValueOnce(of(record))
       .mockReturnValueOnce(of({ ...record, id: 6, details: 'งานใหม่' }));
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     params.next(convertToParamMap({ id: '6' }));
     second.next([attachment(8, 'new.jpg', 'image/jpeg')]);
@@ -347,7 +347,7 @@ describe('PmHistoryDetail', () => {
   it('closes the tab and provides a fallback when the browser keeps it open', async () => {
     await setup();
     const close = vi.spyOn(window, 'close').mockImplementation(() => {});
-    const fixture = TestBed.createComponent(PmHistoryDetail);
+    const fixture = TestBed.createComponent(MaintenanceHistoryDetail);
     fixture.detectChanges();
     const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
       .find((element) => element.textContent?.trim() === 'ปิด');
@@ -384,15 +384,15 @@ describe('PmHistoryDetail', () => {
       ],
     }).compileComponents();
     const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/admin/pm-history/5', PmHistoryDetail);
-    expect(harness.routeNativeElement?.textContent).toContain('รายละเอียดประวัติ PM');
+    await harness.navigateByUrl('/admin/om-history/5', MaintenanceHistoryDetail);
+    expect(harness.routeNativeElement?.textContent).toContain('รายละเอียดประวัติ OM');
     expect(harness.fixture.nativeElement.querySelector('app-default-layout')).toBeNull();
-    await harness.navigateByUrl('/admin/work-order-history/5', PmHistoryDetail);
+    await harness.navigateByUrl('/admin/work-order-history/5', MaintenanceHistoryDetail);
     expect(harness.routeNativeElement?.textContent).toContain('รายละเอียดประวัติ Work Order');
     expect(harness.fixture.nativeElement.querySelector('app-default-layout')).toBeNull();
-    await harness.navigateByUrl('/admin/om-history/5', PmHistoryDetail);
-    expect(harness.routeNativeElement?.textContent).toContain('รายละเอียดประวัติ OM');
-    expect(harness.routeNativeElement?.textContent).toContain('ไม่พบประวัติ OM');
+    await harness.navigateByUrl('/admin/pm-history/5', MaintenanceHistoryDetail);
+    expect(harness.routeNativeElement?.textContent).toContain('รายละเอียดประวัติ PM');
+    expect(harness.routeNativeElement?.textContent).toContain('ไม่พบประวัติ PM');
     expect(harness.fixture.nativeElement.querySelector('app-default-layout')).toBeNull();
   });
 });

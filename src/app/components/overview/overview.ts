@@ -86,13 +86,13 @@ export class Overview {
       orders: this.workOrderService.get(),
       assets: this.assetService.retrieveAssets(),
       categories: this.categoryService.get(),
-      om: this.serviceRecordService.get('OM'),
       pm: this.serviceRecordService.get('PM'),
+      om: this.serviceRecordService.get('OM'),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ orders, assets, categories, om, pm }) => {
-          this.data.set(this.buildOverview(orders, assets, categories, [...om, ...pm], new Date()));
+        next: ({ orders, assets, categories, pm, om }) => {
+          this.data.set(this.buildOverview(orders, assets, categories, [...pm, ...om], new Date()));
           this.loading.set(false);
         },
         error: (error: HttpErrorResponse) => {

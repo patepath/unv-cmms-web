@@ -107,16 +107,16 @@ describe('authenticated routes', () => {
       currentUser.set(null);
       isLoading.set(false);
     });
-    await harness.navigateByUrl('/admin/om-history/123?example=1');
+    await harness.navigateByUrl('/admin/pm-history/123?example=1');
     expect(router.parseUrl(router.url).queryParams['returnUrl']).toBe(
-      '/admin/om-history/123?example=1',
+      '/admin/pm-history/123?example=1',
     );
   });
 
   it('rejects inactive users', async () => {
     const harness = await RouterTestingHarness.create();
     currentUser.set({ ...admin, isActive: false });
-    await harness.navigateByUrl('/pm-phone-frm?equipmentCode=A1');
+    await harness.navigateByUrl('/om-phone-frm?equipmentCode=A1');
     expect(TestBed.inject(Router).url).toContain('/login?returnUrl=');
   });
 
@@ -124,7 +124,7 @@ describe('authenticated routes', () => {
     await RouterTestingHarness.create();
     const router = TestBed.inject(Router);
     const gps = { latitude: 13.5, longitude: 100.5 };
-    await router.navigateByUrl('/om-phone-frm?equipmentCode=A1', {
+    await router.navigateByUrl('/pm-phone-frm?equipmentCode=A1', {
       state: { equipmentCode: 'A1', equipmentGps: gps },
     });
     expect(TestBed.inject(Location).getState()).toEqual(
@@ -134,7 +134,7 @@ describe('authenticated routes', () => {
       }),
     );
     expect(router.parseUrl(router.url).queryParams['returnUrl']).toBe(
-      '/om-phone-frm?equipmentCode=A1',
+      '/pm-phone-frm?equipmentCode=A1',
     );
   });
 });

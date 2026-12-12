@@ -1,12 +1,14 @@
-<div class="operative-page">
+<div class="preventive-page">
   @if (!isFormOpen() && !formPage) {
   <header class="calendar-toolbar">
     <div>
       <p class="page-kicker">Operative maintenance</p>
       <h1>{{ calendarTitle() }}</h1>
     </div>
+
     <div class="toolbar-actions">
       <button type="button" class="secondary-button" (click)="goToToday()">วันนี้</button>
+
       <button
         type="button"
         class="icon-button"
@@ -15,9 +17,11 @@
       >
         ‹
       </button>
+
       <button type="button" class="icon-button" aria-label="ช่วงถัดไป" (click)="nextPeriod()">
         ›
       </button>
+
       <div class="view-switch" aria-label="รูปแบบปฏิทิน">
         <button type="button" [class.active]="view() === 'week'" (click)="setView('week')">
           สัปดาห์
@@ -84,13 +88,19 @@
     </div>
     @if (selectedRecords().length === 0) {
       <p class="empty-state">ยังไม่มีงาน OM ในวันนี้</p>
+
     } @else {
       <div class="selected-events">
         @for (record of selectedRecords(); track record.id) {
           <article role="button" tabindex="0" (click)="editRecordPage(record)">
             <strong>{{ timeLabel(record) }}</strong>
             <div>
-              <h3>{{ assetLabel(record) }}</h3>
+              <h3>
+                {{ assetLabel(record) }}
+                <span class="status-badge" [class.completed]="record.isCompleted">
+                  {{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+                </span>
+              </h3>
               <p>{{ record.details }}</p>
               @if (!record.isCompleted && auth.currentUser()?.role === 'Administrator' && auth.currentUser()?.isActive) {
                 <button type="button" class="close-job-button" [disabled]="closer.pendingIds().has(record.id) || isSaving()"
@@ -105,19 +115,19 @@
   }
 
   @if (isFormOpen()) {
-      <!--    
+          <!--
       <section
         class="event-dialog form-page"
         aria-labelledby="event-title"
       >
-      -->
+  -->
         <div class="dialog-heading">
           <div>
             <p class="page-kicker">
-              {{ editingRecordId() === null ? 'สร้างงานใหม่' : editingRecordCompleted() ? 'ปิดงานแล้ว' : 'แก้ไขงานเดิม' }}
+              {{ editingRecordId() === null ? 'สร้างงานใหม่' : 'แก้ไขงานเดิม' }}
             </p>
             <h1 id="event-title">
-              {{ editingRecordId() === null ? 'เพิ่มงาน OM' : editingRecordCompleted() ? 'ข้อมูลงาน OM' : 'แก้ไขงาน OM' }}
+              {{ editingRecordId() === null ? 'เพิ่มงาน OM' : 'แก้ไขงาน OM' }}
             </h1>
           </div>
 
@@ -128,9 +138,8 @@
           -->
         </div>
 
-        <form id="om-event-form" [formGroup]="eventForm" (ngSubmit)="saveEvent()">
+        <form id="om-plan-form" [formGroup]="planForm" (ngSubmit)="savePlan()">
           <fieldset class="calendar-form-fields" [disabled]="editingRecordClosing() || isSaving() || isWorking()">
-
           <label>
             เครื่องจักร
             <select formControlName="assetId">
@@ -142,48 +151,69 @@
               }
             </select>
           </label>
-
           <div class="date-time-row">
             <label>
               วันที่
               <input type="date" formControlName="date" />
             </label>
-
             <label>
-              เวลาเริ่มต้น
-              <input type="time" formControlName="startTime" [max]="latestStartTime" />
-            </label>
-
-            <label>
-              เวลาสิ้นสุด
-              <input
-                type="time"
-                formControlName="endTime"
-                [min]="eventForm.controls.startTime.value"
-              />
+              เวลา
+              <input type="time" formControlName="time" />
             </label>
           </div>
-          @if (eventForm.controls.startTime.hasError('startTimePastLimit')) {
-            <div class="error-banner" role="alert">
-              เวลาเริ่มต้นต้องไม่เกิน 22:59 เพื่อให้งานสิ้นสุดภายในวันเดียวกัน
-            </div>
-          } @else if (eventForm.hasError('invalidTimeRange')) {
-            <div class="error-banner" role="alert">เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น</div>
-          }
-
+          <div class="repeat-row">
+            <label>
+              ทำซ้ำ
+              <select formControlName="repeatInterval" [disabled]="editingRecordId() !== null">
+                <option value="none">ไม่ทำซ้ำ</option>
+                <option value="daily">ทุกวัน</option>
+                <option value="weekly">ทุกสัปดาห์</option>
+                <option value="every15days">ทุก 15 วัน</option>
+                <option value="monthly">ทุกเดือน</option>
+                <option value="quarterly">ทุก 3 เดือน</option>
+                <option value="halfYearly">ทุก 6 เดือน</option>
+                <option value="yearly">ทุกปี</option>
+              </select>
+            </label>
+            @if (planForm.controls.repeatInterval.value !== 'none' && editingRecordId() === null) {
+              <label>
+                ถึงวันที่
+                <input
+                  type="date"
+                  formControlName="repeatEndDate"
+                  [min]="planForm.controls.date.value"
+                />
+              </label>
+            }
+          </div>
           <label>
             รายละเอียดงาน
             <textarea
               rows="4"
               formControlName="details"
-              placeholder="ระบุอาการหรืองานที่ต้องดำเนินการ"
+              placeholder="ระบุรายการบำรุงรักษาเชิงปฏิบัติ"
             ></textarea>
           </label>
           </fieldset>
         </form>
 
-
         @if (editingRecord(); as record) {
+          <small class="field-hint">รายละเอียดตอนสร้างงานแก้ไขไม่ได้</small>
+          @if (record.omChecklist || assetMap().has(record.assetId)) {
+            <app-om-checklist
+              [record]="record"
+              [categoryName]="assetMap().get(record.assetId)?.category?.name || ''"
+              [disabled]="isSaving() || isWorking() || editingRecordClosing()"
+              saveButtonLabel="บันทึกการแก้ไข"
+              (checklistChange)="checklistChanges.set({ omChecklist: $event })"
+            />
+          } @else if (assetsLoading()) {
+            <p role="status">กำลังโหลดข้อมูลเครื่องจักรสำหรับรายการตรวจเช็ค...</p>
+          } @else if (assetsLoadFailed()) {
+            <p role="alert">ไม่สามารถโหลดข้อมูลเครื่องจักรสำหรับรายการตรวจเช็คได้</p>
+          } @else {
+            <p role="alert">ไม่พบเครื่องจักรสำหรับรายการตรวจเช็ค</p>
+          }
           <fieldset class="work-completion-section" [disabled]="isSaving() || editingRecordClosing()">
             <h3>
               การปฏิบัติงานและไฟล์แนบ
@@ -201,9 +231,8 @@
               (savingChange)="isWorking.set($event)"
             />
           </fieldset>
-
         } @else {
-          <p class="work-completion-hint">บันทึกงาน OM ก่อนเพื่อเพิ่มรายละเอียดการปฏิบัติงานและไฟล์แนบ</p>
+          <p class="work-completion-hint">บันทึกงาน OM ก่อนเพื่อเพิ่มรายการตรวจเช็ค รายละเอียดการปฏิบัติงานและไฟล์แนบ</p>
         }
 
         @if (errorMessage()) {
@@ -221,8 +250,8 @@
                 (click)="closeRecord(record, $event, true)">ปิดงาน</button>
             }
           }
-          @if (!editingRecordCompleted()) {
-            <button type="submit" form="om-event-form" class="primary-button" [disabled]="isSaving() || isWorking() || editingRecordClosing()">
+          @if (!isEditingCompleted()) {
+            <button type="submit" form="om-plan-form" class="primary-button" [disabled]="isSaving() || isWorking() || editingRecordClosing()">
               {{
                 isSaving() || isWorking()
                   ? 'กำลังบันทึก...'
@@ -233,7 +262,7 @@
             </button>
           }
         </div>
-      <!--    
+      <!--
       </section>
       -->
   } @else if (formPage && !isLoading()) {

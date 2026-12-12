@@ -10,10 +10,10 @@ import { AuthService } from '../services/auth.service';
 import { ServiceRecordService } from '../services/service-record.service';
 import { WorkOrder, WorkOrderService } from '../services/work-order.service';
 
-describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
+describe.each(['PM', 'Work Order'] as const)('%s page navigation', (type) => {
   const date = '2030-01-15';
   const record = {
-    id: 7, assetId: 1, recordType: 'OM' as const,
+    id: 7, assetId: 1, recordType: 'PM' as const,
     serviceDate: new Date(2030, 0, 15, 8).toISOString(),
     endDate: new Date(2030, 0, 15, 9).toISOString(),
     details: 'ตรวจเครื่อง', workLog: '', isCompleted: false,
@@ -24,9 +24,9 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
     priority: 'Medium', assignee: 'Unassigned', status: 'Open',
     scheduledDate: date, time: '09:00', workLog: '', createdAt: '', updatedAt: '',
   };
-  const calendar = type === 'OM' ? '/admin/operative-maintenance' : '/admin/work-orders';
-  const form = type === 'OM' ? '/admin/om-form' : '/admin/work-order-form';
-  const item = type === 'OM' ? record : order;
+  const calendar = type === 'PM' ? '/admin/preventive-maintenance' : '/admin/work-orders';
+  const form = type === 'PM' ? '/admin/pm-form' : '/admin/work-order-form';
+  const item = type === 'PM' ? record : order;
   let service: {
     get: ReturnType<typeof vi.fn>;
     getById: ReturnType<typeof vi.fn>;
@@ -53,7 +53,7 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
         { provide: AssetService, useValue: { retrieveAssets: () => of([
           { id: 1, equipment_code: 'A1', location: 'ห้องเครื่อง' },
         ]) } },
-        { provide: ServiceRecordService, useValue: type === 'OM' ? service : {} },
+        { provide: ServiceRecordService, useValue: type === 'PM' ? service : {} },
         { provide: WorkOrderService, useValue: type === 'Work Order' ? service : {} },
         { provide: AuthService, useValue: {
           currentUser: signal({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true }),
@@ -76,11 +76,11 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
     harness.detectChanges();
     expect(harness.routeNativeElement!.querySelector('.calendar, [role="dialog"]')).toBeNull();
     const input = harness.routeNativeElement!.querySelector(
-      type === 'OM' ? 'textarea[formControlName="details"]' : 'input[formControlName="title"]',
+      type === 'PM' ? 'textarea[formControlName="details"]' : 'input[formControlName="title"]',
     ) as HTMLInputElement;
     input.value = 'ตรวจเครื่อง';
     input.dispatchEvent(new Event('input'));
-    if (type === 'OM') {
+    if (type === 'PM') {
       const select = harness.routeNativeElement!.querySelector('select[formControlName="assetId"]') as HTMLSelectElement;
       select.value = Array.from(select.options).find((option) => option.textContent?.includes('A1'))!.value;
       select.dispatchEvent(new Event('change'));
@@ -103,7 +103,7 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
     await vi.waitFor(() => expect(router.url).toContain('id=7'));
     harness.detectChanges();
     const field = harness.routeNativeElement!.querySelector(
-      type === 'OM' ? 'textarea[formControlName="details"]' : 'input[formControlName="title"]',
+      type === 'PM' ? 'textarea[formControlName="details"]' : 'input[formControlName="title"]',
     ) as HTMLInputElement;
     field.value = 'แก้ไข';
     field.dispatchEvent(new Event('input'));
@@ -123,7 +123,7 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
     expect(router.url).toContain('view=week');
   });
 
-  it('uses the PM-style left-aligned form and open-job status', async () => {
+  it('uses the OM-style left-aligned form and open-job status', async () => {
     await harness.navigateByUrl(`${form}?id=7`);
     const page = harness.routeNativeElement!.querySelector('.form-page') as HTMLElement;
     const style = getComputedStyle(page);
@@ -145,10 +145,10 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
     await harness.navigateByUrl(`${form}?id=999`);
     expect(harness.routeNativeElement!.textContent).toContain('ไม่พบ');
     expect(harness.routeNativeElement!.querySelector('form')).toBeNull();
-    if (type === 'OM') {
-      service.getById.mockReturnValueOnce(of({ ...record, recordType: 'PM' }));
+    if (type === 'PM') {
+      service.getById.mockReturnValueOnce(of({ ...record, recordType: 'OM' }));
       await harness.navigateByUrl(`${form}?id=8`);
-      expect(harness.routeNativeElement!.textContent).toContain('ไม่พบงาน OM');
+      expect(harness.routeNativeElement!.textContent).toContain('ไม่พบงาน PM');
     }
   });
 
@@ -171,12 +171,12 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
   });
 
   it('opens completed jobs read-only on direct entry', async () => {
-    service.getById.mockReturnValue(of(type === 'OM'
+    service.getById.mockReturnValue(of(type === 'PM'
       ? { ...record, isCompleted: true }
       : { ...order, status: 'Completed' }));
     await harness.navigateByUrl(`${form}?id=7`);
     const field = harness.routeNativeElement!.querySelector(
-      type === 'OM' ? 'textarea[formControlName="details"]' : 'input[formControlName="title"]',
+      type === 'PM' ? 'textarea[formControlName="details"]' : 'input[formControlName="title"]',
     ) as HTMLInputElement;
     expect(field.disabled).toBe(true);
     expect(harness.routeNativeElement!.querySelector('.dialog-actions button[type="submit"]')).toBeNull();
@@ -194,7 +194,7 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
     });
     await harness.navigateByUrl(`${form}?id=7&date=${date}`);
     const field = harness.routeNativeElement!.querySelector(
-      type === 'OM' ? 'textarea[formControlName="details"]' : 'input[formControlName="title"]',
+      type === 'PM' ? 'textarea[formControlName="details"]' : 'input[formControlName="title"]',
     ) as HTMLInputElement;
     field.value = 'แก้ไข';
     field.dispatchEvent(new Event('input'));
@@ -206,10 +206,10 @@ describe.each(['OM', 'Work Order'] as const)('%s page navigation', (type) => {
     await vi.waitFor(() => expect(router.url).toContain(calendar));
     expect(window.confirm).toHaveBeenCalledTimes(1);
     expect(service.update).toHaveBeenCalledWith(7,
-      type === 'OM' ? { isCompleted: true } : { status: 'Completed' });
+      type === 'PM' ? { isCompleted: true } : { status: 'Completed' });
   });
 
-  if (type === 'OM') {
+  if (type === 'PM') {
     it('preserves equipment preselection from the existing calendar link', async () => {
       await router.navigateByUrl(`${calendar}?equipmentCode=A1`);
       await vi.waitFor(() => expect(router.url).toContain(form));

@@ -27,10 +27,10 @@
         <button
           type="button"
           class="nav-link"
-          [class.active]="activeTab === 'om'"
-          (click)="selectTab('om')"
+          [class.active]="activeTab === 'pm'"
+          (click)="selectTab('pm')"
         >
-          ประวัติ OM
+          ประวัติ PM
         </button>
       </li>
 
@@ -38,10 +38,10 @@
         <button
           type="button"
           class="nav-link"
-          [class.active]="activeTab === 'pm'"
-          (click)="selectTab('pm')"
+          [class.active]="activeTab === 'om'"
+          (click)="selectTab('om')"
         >
-          ประวัติ PM
+          ประวัติ OM
         </button>
       </li>
     </ul>
@@ -412,54 +412,6 @@
     </div>
   }
 
-  @if (activeTab === 'om') {
-    <div class="table-responsive mt-3">
-      <table class="table table-bordered align-middle">
-        <thead>
-          <tr>
-            <th style="width: 18%">วันที่-เวลา</th>
-            <th style="width: 25%">Detail</th>
-            <th>Worklog</th>
-            <th style="width: 15%">สถานะ</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          @for (record of omHistory; track record.id) {
-            <tr class="history-row" (click)="detailLink.click()">
-              <td>
-                <a
-                  #detailLink
-                  [routerLink]="['/admin/om-history', record.id]"
-                  target="_blank"
-                  rel="opener"
-                  [attr.aria-label]="'เปิดรายละเอียดประวัติ OM ' + record.id + ' ในแท็บใหม่'"
-                  (click)="$event.stopPropagation()"
-                  >{{ record.serviceDate | date: 'dd/MM/yyyy HH:mm' }}</a
-                >
-              </td>
-              <td class="worklog-cell">{{ record.details }}</td>
-              <td class="worklog-cell">{{ record.workLog }}</td>
-              <td>
-                <span
-                  class="badge"
-                  [class.text-bg-success]="record.isCompleted"
-                  [class.text-bg-warning]="!record.isCompleted"
-                >
-                  {{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
-                </span>
-              </td>
-            </tr>
-          } @empty {
-            <tr>
-              <td colspan="4" class="text-center text-muted">ไม่มีประวัติ OM</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  }
-
   @if (activeTab === 'pm') {
     <div class="table-responsive mt-3">
       <table class="table table-bordered align-middle">
@@ -501,6 +453,54 @@
           } @empty {
             <tr>
               <td colspan="4" class="text-center text-muted">ไม่มีประวัติ PM</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (activeTab === 'om') {
+    <div class="table-responsive mt-3">
+      <table class="table table-bordered align-middle">
+        <thead>
+          <tr>
+            <th style="width: 18%">วันที่-เวลา</th>
+            <th style="width: 25%">Detail</th>
+            <th>Worklog</th>
+            <th style="width: 15%">สถานะ</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (record of omHistory; track record.id) {
+            <tr class="history-row" (click)="detailLink.click()">
+              <td>
+                <a
+                  #detailLink
+                  [routerLink]="['/admin/om-history', record.id]"
+                  target="_blank"
+                  rel="opener"
+                  [attr.aria-label]="'เปิดรายละเอียดประวัติ OM ' + record.id + ' ในแท็บใหม่'"
+                  (click)="$event.stopPropagation()"
+                  >{{ record.serviceDate | date: 'dd/MM/yyyy HH:mm' }}</a
+                >
+              </td>
+              <td class="worklog-cell">{{ record.details }}</td>
+              <td class="worklog-cell">{{ record.workLog }}</td>
+              <td>
+                <span
+                  class="badge"
+                  [class.text-bg-success]="record.isCompleted"
+                  [class.text-bg-warning]="!record.isCompleted"
+                >
+                  {{ record.isCompleted ? 'ปิดงานแล้ว' : 'ยังไม่ปิดงาน' }}
+                </span>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="text-center text-muted">ไม่มีประวัติ OM</td>
             </tr>
           }
         </tbody>

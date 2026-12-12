@@ -1,6 +1,6 @@
 @if (checklist; as list) {
-  <section class="checklist" aria-label="รายการตรวจเช็ค PM">
-    <h3>รายการตรวจเช็ค PM</h3>
+  <section class="checklist" aria-label="รายการตรวจเช็ค OM">
+    <h3>รายการตรวจเช็ค OM</h3>
     <p>{{ list.formCode }} · {{ list.formName }}</p>
     <p>ระบุผลตามที่ตรวจจริง รายการที่ยังไม่ได้ตรวจสามารถเว้นไว้ได้</p>
     @for (item of list.items; track item.id; let i = $index) {

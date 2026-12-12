@@ -114,21 +114,21 @@
           </a>
 
           <a
-            class="maintenance-button om-button"
-            [routerLink]="['/om-phone-frm']"
-            [queryParams]="{ equipmentCode: equipment.equipment_code }"
-            [state]="{ equipmentCode: equipment.equipment_code, equipmentGps: gpsCoordinates() }"
-          >
-            Operative maintenance (OM)
-          </a>
-
-          <a
             class="maintenance-button pm-button"
             [routerLink]="['/pm-phone-frm']"
             [queryParams]="{ equipmentCode: equipment.equipment_code }"
             [state]="{ equipmentCode: equipment.equipment_code, equipmentGps: gpsCoordinates() }"
           >
             Preventive maintenance (PM)
+          </a>
+
+          <a
+            class="maintenance-button om-button"
+            [routerLink]="['/om-phone-frm']"
+            [queryParams]="{ equipmentCode: equipment.equipment_code }"
+            [state]="{ equipmentCode: equipment.equipment_code, equipmentGps: gpsCoordinates() }"
+          >
+            Operative maintenance (OM)
           </a>
         </div>
       </article>

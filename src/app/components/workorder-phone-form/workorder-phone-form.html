@@ -62,7 +62,7 @@
     </section>
 
     @if (view() === 'list') {
-      <section class="om-job-list">
+      <section class="pm-job-list">
         <h2>Work Order ทั้งหมดในวันที่เลือก</h2>
         @if (errorMessage()) {
           <p class="message error" role="alert">{{ errorMessage() }}</p>
@@ -71,7 +71,7 @@
 
         } @else {
           @for (order of ordersForSelectedDate(); track order.id) {
-            <button type="button" class="om-job" (click)="selectOrder(order)">
+            <button type="button" class="pm-job" (click)="selectOrder(order)">
               <strong>{{ order.time }} · {{ order.title }}</strong>
               <small>{{ statusLabel(order.status) }}</small>
             </button>
@@ -86,7 +86,7 @@
 
       </section>
     } @else if (view() === 'order' && selectedOrder(); as order) {
-      <section class="om-job-list">
+      <section class="pm-job-list">
         <h2>ข้อมูล Work Order</h2>
         <dl>
           <div>

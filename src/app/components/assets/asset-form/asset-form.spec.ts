@@ -80,77 +80,7 @@ describe('AssetForm work order history', () => {
     expect(fixture.nativeElement.textContent).not.toContain('unlinked');
   });
 
-  it('opens the selected PM history row in a new browser tab', async () => {
-    await TestBed.configureTestingModule({
-      imports: [AssetForm],
-      providers: [
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: {
-            snapshot: { queryParamMap: convertToParamMap({}) },
-            queryParamMap: of(convertToParamMap({ id: '1' })),
-          },
-        },
-        {
-          provide: AssetService,
-          useValue: {
-            get: () => of({ id: 1, equipment_code: 'A1', buildings: [], category_id: null }),
-          },
-        },
-        { provide: BuildingService, useValue: { get: () => of([]) } },
-        { provide: CategoryService, useValue: { get: () => of([]) } },
-        { provide: BrandService, useValue: { getByCategory: () => of([]) } },
-        {
-          provide: ServiceRecordService,
-          useValue: {
-            getByAssetIdAndType: (_id: number, type: string) =>
-              of(
-                type === 'PM'
-                  ? [
-                      {
-                        id: 5,
-                        serviceDate: '2026-03-02T09:00:00Z',
-                        details: 'PM แรก',
-                        workLog: '',
-                        isCompleted: false,
-                      },
-                      {
-                        id: 6,
-                        serviceDate: '2026-03-03T09:00:00Z',
-                        details: 'PM ที่สอง',
-                        workLog: '',
-                        isCompleted: true,
-                      },
-                    ]
-                  : [],
-              ),
-          },
-        },
-        { provide: WorkOrderService, useValue: { get: () => of([]) } },
-      ],
-    }).compileComponents();
-    const fixture = TestBed.createComponent(AssetForm);
-    fixture.detectChanges();
-    const pmTab = Array.from(
-      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
-    ).find((button) => button.textContent?.includes('ประวัติ PM'));
-    if (!pmTab) throw new Error('PM history tab not found');
-    pmTab.click();
-    fixture.detectChanges();
-    const rows = fixture.nativeElement.querySelectorAll(
-      '.history-row',
-    ) as NodeListOf<HTMLTableRowElement>;
-    const link = rows[1].querySelector('a') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('/admin/pm-history/6');
-    expect(link.target).toBe('_blank');
-    expect(link.rel).toBe('opener');
-    const click = vi.spyOn(link, 'click').mockImplementation(() => {});
-    rows[1].click();
-    expect(click).toHaveBeenCalledOnce();
-  });
-
-  it('opens the selected Work Order and OM history rows in new browser tabs', async () => {
+  it('opens the selected OM history row in a new browser tab', async () => {
     await TestBed.configureTestingModule({
       imports: [AssetForm],
       providers: [
@@ -179,9 +109,79 @@ describe('AssetForm work order history', () => {
                 type === 'OM'
                   ? [
                       {
+                        id: 5,
+                        serviceDate: '2026-03-02T09:00:00Z',
+                        details: 'OM แรก',
+                        workLog: '',
+                        isCompleted: false,
+                      },
+                      {
+                        id: 6,
+                        serviceDate: '2026-03-03T09:00:00Z',
+                        details: 'OM ที่สอง',
+                        workLog: '',
+                        isCompleted: true,
+                      },
+                    ]
+                  : [],
+              ),
+          },
+        },
+        { provide: WorkOrderService, useValue: { get: () => of([]) } },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(AssetForm);
+    fixture.detectChanges();
+    const omTab = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).find((button) => button.textContent?.includes('ประวัติ OM'));
+    if (!omTab) throw new Error('OM history tab not found');
+    omTab.click();
+    fixture.detectChanges();
+    const rows = fixture.nativeElement.querySelectorAll(
+      '.history-row',
+    ) as NodeListOf<HTMLTableRowElement>;
+    const link = rows[1].querySelector('a') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/admin/om-history/6');
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toBe('opener');
+    const click = vi.spyOn(link, 'click').mockImplementation(() => {});
+    rows[1].click();
+    expect(click).toHaveBeenCalledOnce();
+  });
+
+  it('opens the selected Work Order and PM history rows in new browser tabs', async () => {
+    await TestBed.configureTestingModule({
+      imports: [AssetForm],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: convertToParamMap({}) },
+            queryParamMap: of(convertToParamMap({ id: '1' })),
+          },
+        },
+        {
+          provide: AssetService,
+          useValue: {
+            get: () => of({ id: 1, equipment_code: 'A1', buildings: [], category_id: null }),
+          },
+        },
+        { provide: BuildingService, useValue: { get: () => of([]) } },
+        { provide: CategoryService, useValue: { get: () => of([]) } },
+        { provide: BrandService, useValue: { getByCategory: () => of([]) } },
+        {
+          provide: ServiceRecordService,
+          useValue: {
+            getByAssetIdAndType: (_id: number, type: string) =>
+              of(
+                type === 'PM'
+                  ? [
+                      {
                         id: 8,
                         serviceDate: '2026-03-02T09:00:00Z',
-                        details: 'OM',
+                        details: 'PM',
                         workLog: '',
                         isCompleted: true,
                       },
@@ -205,7 +205,7 @@ describe('AssetForm work order history', () => {
     fixture.detectChanges();
     for (const [tabName, expectedUrl] of [
       ['ประวัติ Work Order', '/admin/work-order-history/7'],
-      ['ประวัติ OM', '/admin/om-history/8'],
+      ['ประวัติ PM', '/admin/pm-history/8'],
     ]) {
       const tab = Array.from(
         fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,

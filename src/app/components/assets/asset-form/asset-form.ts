@@ -34,7 +34,7 @@ import { ServiceRecordService } from '../../../services/service-record.service';
 import { WorkOrder, WorkOrderService } from '../../../services/work-order.service';
 import { Subscription } from 'rxjs';
 
-export type AssetFormTab = 'info' | 'wo' | 'om' | 'pm';
+export type AssetFormTab = 'info' | 'wo' | 'pm' | 'om';
 
 type AssetFormValue = ReturnType<AssetForm['assetForm']['getRawValue']>;
 
@@ -370,8 +370,8 @@ export class AssetForm implements OnInit, OnDestroy {
   public legacyJockeyPumpSpecs = '';
   public activeTab: AssetFormTab = 'info';
   public workOrders: WorkOrder[] = [];
-  public omHistory: ServiceRecord[] = [];
   public pmHistory: ServiceRecord[] = [];
+  public omHistory: ServiceRecord[] = [];
   private assetId: number | null = null;
   private selectedCategoryId = 0;
   private specTransformerId: number | null = null;
@@ -1164,17 +1164,6 @@ export class AssetForm implements OnInit, OnDestroy {
   }
 
   private loadHistory(assetId: number): void {
-    this.serviceRecordService.getByAssetIdAndType(assetId, 'OM').subscribe({
-      next: (records) => {
-        this.omHistory = records;
-        this.changeDetector.markForCheck();
-      },
-      error: (error: HttpErrorResponse) => {
-        this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดประวัติ OM ได้';
-        this.changeDetector.markForCheck();
-      },
-    });
-
     this.serviceRecordService.getByAssetIdAndType(assetId, 'PM').subscribe({
       next: (records) => {
         this.pmHistory = records;
@@ -1182,6 +1171,17 @@ export class AssetForm implements OnInit, OnDestroy {
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดประวัติ PM ได้';
+        this.changeDetector.markForCheck();
+      },
+    });
+
+    this.serviceRecordService.getByAssetIdAndType(assetId, 'OM').subscribe({
+      next: (records) => {
+        this.omHistory = records;
+        this.changeDetector.markForCheck();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = error.error?.error ?? 'ไม่สามารถโหลดประวัติ OM ได้';
         this.changeDetector.markForCheck();
       },
     });

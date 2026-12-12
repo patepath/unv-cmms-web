@@ -29,8 +29,8 @@ describe('Overview', () => {
   function flushData(
     orders: object[] = [],
     assets: object[] = [],
-    om: object[] = [],
     pm: object[] = [],
+    om: object[] = [],
     categories: object[] = [],
   ): void {
     http.expectOne(`${environment.apiUrl}/workOrder/`).flush(orders);
@@ -40,16 +40,16 @@ describe('Overview', () => {
       .expectOne(
         (request) =>
           request.url === `${environment.apiUrl}/serviceRecord/` &&
-          request.params.get('type') === 'OM',
+          request.params.get('type') === 'PM',
       )
-      .flush(om);
+      .flush(pm);
     http
       .expectOne(
         (request) =>
           request.url === `${environment.apiUrl}/serviceRecord/` &&
-          request.params.get('type') === 'PM',
+          request.params.get('type') === 'OM',
       )
-      .flush(pm);
+      .flush(om);
     fixture.detectChanges();
   }
 
@@ -79,7 +79,7 @@ describe('Overview', () => {
     }).format(date);
   }
 
-  it('uses real work order, asset, OM and PM data for the year and daily chart', () => {
+  it('uses real work order, asset, PM and OM data for the year and daily chart', () => {
     expect(fixture.nativeElement.textContent).toContain('กำลังโหลดข้อมูลภาพรวม');
     flushData(
       [
@@ -227,14 +227,14 @@ describe('Overview', () => {
       order('Open', '2025-12-31', 'Medium', 1),
       order('Open', '2027-01-01', 'Medium', 1),
     ];
-    const om = [record(new Date(2026, 11, 31, 23, 59, 30), true, 1)];
-    const pm = [
+    const pm = [record(new Date(2026, 11, 31, 23, 59, 30), true, 1)];
+    const om = [
       record(new Date(2026, 0, 1, 0), false, 1),
       record(new Date(2027, 0, 1, 23), false, 1),
     ];
     const assets = [{ id: 1, status: 'ACTIVE', category_id: 1 }];
     const categories = [{ id: 1, name: 'ปั๊ม' }];
-    flushData(orders, assets, om, pm, categories);
+    flushData(orders, assets, pm, om, categories);
     expect(
       fixture.nativeElement.querySelectorAll('.metric-card strong')[2].textContent.trim(),
     ).toBe('4');
@@ -246,7 +246,7 @@ describe('Overview', () => {
     vi.advanceTimersByTime(60_000);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('กำลังโหลดข้อมูลภาพรวม');
-    flushData(orders, assets, om, pm, categories);
+    flushData(orders, assets, pm, om, categories);
     expect(
       fixture.nativeElement.querySelectorAll('.metric-card strong')[2].textContent.trim(),
     ).toBe('2');

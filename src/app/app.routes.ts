@@ -23,41 +23,41 @@ export const routes: Routes = [
           ),
       },
       {
-        path: 'om-phone-frm',
-        loadComponent: () =>
-          import('./components/om-phone-form/om-phone-form').then((m) => m.OmPhoneForm),
-      },
-      {
         path: 'pm-phone-frm',
         loadComponent: () =>
           import('./components/pm-phone-form/pm-phone-form').then((m) => m.PmPhoneForm),
+      },
+      {
+        path: 'om-phone-frm',
+        loadComponent: () =>
+          import('./components/om-phone-form/om-phone-form').then((m) => m.OmPhoneForm),
       },
       {
         path: 'equipment/:equipmentCode',
         loadComponent: () => import('./components/equipment/equipment').then((m) => m.Equipment),
       },
       {
-        path: 'admin/pm-history/:id',
-        data: { historyType: 'PM' },
-        loadComponent: () =>
-          import('./components/assets/pm-history-detail/pm-history-detail').then(
-            (m) => m.PmHistoryDetail,
-          ),
-      },
-      {
         path: 'admin/om-history/:id',
         data: { historyType: 'OM' },
         loadComponent: () =>
-          import('./components/assets/pm-history-detail/pm-history-detail').then(
-            (m) => m.PmHistoryDetail,
+          import('./components/assets/maintenance-history-detail/maintenance-history-detail').then(
+            (m) => m.MaintenanceHistoryDetail,
+          ),
+      },
+      {
+        path: 'admin/pm-history/:id',
+        data: { historyType: 'PM' },
+        loadComponent: () =>
+          import('./components/assets/maintenance-history-detail/maintenance-history-detail').then(
+            (m) => m.MaintenanceHistoryDetail,
           ),
       },
       {
         path: 'admin/work-order-history/:id',
         data: { historyType: 'Work Order' },
         loadComponent: () =>
-          import('./components/assets/pm-history-detail/pm-history-detail').then(
-            (m) => m.PmHistoryDetail,
+          import('./components/assets/maintenance-history-detail/maintenance-history-detail').then(
+            (m) => m.MaintenanceHistoryDetail,
           ),
       },
       {
@@ -145,24 +145,6 @@ export const routes: Routes = [
               ),
           },
           {
-            path: 'preventive-maintenance',
-            loadComponent: () =>
-              import('./components/preventive-maintenance/preventive-maintenance').then(
-                (m) => m.PreventiveMaintenance,
-              ),
-          },
-          {
-            path: 'pm-form',
-            data: { formPage: true },
-            runGuardsAndResolvers: 'paramsOrQueryParamsChange',
-            canDeactivate: [(component: import('./components/preventive-maintenance/preventive-maintenance').PreventiveMaintenance) =>
-              component.canDeactivate()],
-            loadComponent: () =>
-              import('./components/preventive-maintenance/preventive-maintenance').then(
-                (m) => m.PreventiveMaintenance,
-              ),
-          },
-          {
             path: 'operative-maintenance',
             loadComponent: () =>
               import('./components/operative-maintenance/operative-maintenance').then(
@@ -178,6 +160,24 @@ export const routes: Routes = [
             loadComponent: () =>
               import('./components/operative-maintenance/operative-maintenance').then(
                 (m) => m.OperativeMaintenance,
+              ),
+          },
+          {
+            path: 'preventive-maintenance',
+            loadComponent: () =>
+              import('./components/preventive-maintenance/preventive-maintenance').then(
+                (m) => m.PreventiveMaintenance,
+              ),
+          },
+          {
+            path: 'pm-form',
+            data: { formPage: true },
+            runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+            canDeactivate: [(component: import('./components/preventive-maintenance/preventive-maintenance').PreventiveMaintenance) =>
+              component.canDeactivate()],
+            loadComponent: () =>
+              import('./components/preventive-maintenance/preventive-maintenance').then(
+                (m) => m.PreventiveMaintenance,
               ),
           },
           {

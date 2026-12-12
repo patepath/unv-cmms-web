@@ -17,17 +17,17 @@ import { Attachment, ServiceRecordService } from '../../../services/service-reco
 import { WorkOrder, WorkOrderService } from '../../../services/work-order.service';
 import { ImageLightbox } from '../../image-lightbox/image-lightbox';
 
-type HistoryType = 'PM' | 'OM' | 'Work Order';
+type HistoryType = 'OM' | 'PM' | 'Work Order';
 type HistoryAttachment = Omit<Attachment, 'serviceRecordId'>;
 
 @Component({
-  selector: 'app-pm-history-detail',
+  selector: 'app-maintenance-history-detail',
   imports: [DatePipe, ImageLightbox],
-  templateUrl: './pm-history-detail.html',
-  styleUrl: './pm-history-detail.css',
+  templateUrl: './maintenance-history-detail.html',
+  styleUrl: './maintenance-history-detail.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PmHistoryDetail implements OnInit {
+export class MaintenanceHistoryDetail implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(ServiceRecordService);
   private readonly workOrderService = inject(WorkOrderService);
@@ -112,7 +112,7 @@ export class PmHistoryDetail implements OnInit {
 
   private getHistoryType(): HistoryType {
     const type = this.route.snapshot.data['historyType'];
-    if (type === 'PM' || type === 'OM' || type === 'Work Order') return type;
+    if (type === 'OM' || type === 'PM' || type === 'Work Order') return type;
     throw new Error('Invalid history type in route configuration');
   }
 

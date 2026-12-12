@@ -78,21 +78,21 @@ describe('Login', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { login: vi.fn().mockReturnValue(of({})), error: signal('') } },
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ returnUrl: '/pm-phone-frm?equipmentCode=A1&date=2026-03-02' }) } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ returnUrl: '/om-phone-frm?equipmentCode=A1&date=2026-03-02' }) } } },
       ],
     }).compileComponents();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(Login);
     fixture.componentInstance['loginForm'].setValue({ username: 'admin', password: 'secret' });
     fixture.componentInstance['submit']();
-    expect(navigate).toHaveBeenCalledWith('/pm-phone-frm?equipmentCode=A1&date=2026-03-02');
+    expect(navigate).toHaveBeenCalledWith('/om-phone-frm?equipmentCode=A1&date=2026-03-02');
   });
 
   it.each([
-    ['/om-phone-frm?equipmentCode=A1', '/om-phone-frm?equipmentCode=A1'],
-    ['/pm-phone-frm?equipmentCode=A1&date=2026-03-02', '/pm-phone-frm?equipmentCode=A1&date=2026-03-02'],
+    ['/pm-phone-frm?equipmentCode=A1', '/pm-phone-frm?equipmentCode=A1'],
+    ['/om-phone-frm?equipmentCode=A1&date=2026-03-02', '/om-phone-frm?equipmentCode=A1&date=2026-03-02'],
     ['//example.com', '/admin/work-orders'],
-    ['/admin/pm-history/12?mode=full', '/admin/pm-history/12?mode=full'],
+    ['/admin/om-history/12?mode=full', '/admin/om-history/12?mode=full'],
     ['/equipment/A1', '/equipment/A1'],
     ['/login?returnUrl=%2Fadmin', '/admin/work-orders'],
     ['/\\evil.example', '/admin/work-orders'],
@@ -120,14 +120,14 @@ describe('Login', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { login: vi.fn().mockReturnValue(of({})), error: signal('') } },
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ returnUrl: '/om-phone-frm?equipmentCode=A1' }) } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ returnUrl: '/pm-phone-frm?equipmentCode=A1' }) } } },
       ],
     }).compileComponents();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(Login);
     fixture.componentInstance['loginForm'].setValue({ username: 'admin', password: 'secret' });
     fixture.componentInstance['submit']();
-    expect(navigate).toHaveBeenCalledWith('/om-phone-frm?equipmentCode=A1', {
+    expect(navigate).toHaveBeenCalledWith('/pm-phone-frm?equipmentCode=A1', {
       state: { equipmentCode: 'A1', equipmentGps: gps },
     });
   });

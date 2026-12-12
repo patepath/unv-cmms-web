@@ -1,10 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { By } from '@angular/platform-browser';
-import { ServiceRecord } from '../../interface';
 import { AssetService } from '../../services/asset.service';
 import { AuthService } from '../../services/auth.service';
 import { User } from '../../services/user.service';
@@ -12,424 +10,302 @@ import { ServiceRecordService } from '../../services/service-record.service';
 import { WorkOrderService } from '../../services/work-order.service';
 import { WorkCompletion } from '../work-completion/work-completion';
 import { PreventiveMaintenance } from './preventive-maintenance';
+import { By } from '@angular/platform-browser';
 
-describe('PreventiveMaintenance', () => {
-  type TestAsset = { id: number; equipment_code: string; location: string; category: { name: string } };
+describe('PreventiveMaintenance completed jobs', () => {
   let fixture: ComponentFixture<PreventiveMaintenance>;
-  let component: PreventiveMaintenance;
-  const currentUser = signal<User | null>(null);
-  const refresh = vi.fn();
-  let service: {
-    get: ReturnType<typeof vi.fn>;
-    getAttachments: ReturnType<typeof vi.fn>;
-    getAttachmentDownloadUrl: ReturnType<typeof vi.fn>;
-    update: ReturnType<typeof vi.fn>;
-    create: ReturnType<typeof vi.fn>;
-    createRepeated: ReturnType<typeof vi.fn>;
-    uploadAttachments: ReturnType<typeof vi.fn>;
-    deleteAttachment: ReturnType<typeof vi.fn>;
-  };
-  const serviceDate = new Date(2030, 0, 15, 9, 0).toISOString();
-  const record = (isCompleted: boolean) => ({
-    id: 7,
+  const record = {
+    id: 1,
     assetId: 1,
     recordType: 'PM' as const,
-    serviceDate,
+    serviceDate: '2026-01-01T01:00:00Z',
+    endDate: '2026-01-01T02:00:00Z',
     details: 'ตรวจเครื่อง',
-    workLog: 'สถานะเครื่องจักร: ปกติ\nรายละเอียดการปฏิบัติงาน: ตรวจแล้ว',
-    isCompleted,
-    createdAt: serviceDate,
-    updatedAt: serviceDate,
-  });
+    workLog: 'เสร็จแล้ว',
+    isCompleted: true,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  };
+  const update = vi.fn();
+  const create = vi.fn();
+  const getAttachments = vi.fn();
+  const uploadAttachments = vi.fn();
+  const currentUser = signal<User | null>(null);
+  const refresh = vi.fn();
 
-  async function setup(
-    records: ServiceRecord[],
-    assetResponse: Observable<TestAsset[]> = of([]),
-  ): Promise<void> {
-    currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
+  beforeEach(async () => {
+    update.mockReset();
+    create.mockReset();
+    uploadAttachments.mockReset();
+    getAttachments.mockReset().mockReturnValue(of([]));
     refresh.mockReset();
-    service = {
-      get: vi.fn().mockReturnValue(of(records)),
-      getAttachments: vi.fn().mockReturnValue(
-        of([{ id: 1, fileName: 'photo.jpg', fileType: 'image/jpeg' }]),
-      ),
-      getAttachmentDownloadUrl: vi.fn().mockReturnValue('/attachment'),
-      update: vi.fn().mockImplementation((_id, draft) => of({ ...records[0], ...draft })),
-      create: vi.fn(),
-      createRepeated: vi.fn(),
-      uploadAttachments: vi.fn(),
-      deleteAttachment: vi.fn(),
-    };
+    currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await TestBed.configureTestingModule({
       imports: [PreventiveMaintenance],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
-        { provide: AssetService, useValue: { retrieveAssets: () => assetResponse } },
-        { provide: ServiceRecordService, useValue: service },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        },
+        { provide: AssetService, useValue: { retrieveAssets: () => of([]) } },
+        { provide: ServiceRecordService, useValue: {
+          get: () => of([record]), update, create, getAttachments, uploadAttachments,
+          getAttachmentDownloadUrl: (id: number) => `/attachment/${id}`,
+          deleteAttachment: vi.fn(),
+        } },
         { provide: WorkOrderService, useValue: {} },
         { provide: AuthService, useValue: { currentUser, refresh } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(PreventiveMaintenance);
-    component = fixture.componentInstance;
     fixture.detectChanges();
-  }
+  });
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('locks the form and hides save for a completed record', async () => {
-    await setup([record(true)]);
-
-    component['editRecord'](component['records']()[0]);
+  function openActiveRecord(): WorkCompletion {
+    const active = { ...record, isCompleted: false };
+    fixture.componentInstance['records'].set([active]);
+    fixture.componentInstance['editRecord'](active);
     fixture.detectChanges();
+    return fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance;
+  }
 
-    expect(component['planForm'].disabled).toBe(true);
-    expect(service.getAttachments).toHaveBeenCalledWith(7);
-    expect(fixture.nativeElement.textContent).toContain('ปิดงานแล้ว');
-    const workDetails = fixture.nativeElement.querySelector('app-work-completion textarea') as HTMLTextAreaElement;
-    expect(workDetails.value).toBe('ตรวจแล้ว');
-    expect(workDetails.disabled).toBe(true);
-    expect(fixture.nativeElement.querySelector('app-work-completion .media-input')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.primary-button[type="submit"]')).toBeNull();
+  it('updates and validates same-day start and end times', () => {
+    fixture.componentInstance['openForm']();
+    const form = fixture.componentInstance['eventForm'];
+    form.patchValue({ assetId: 1, details: 'ตรวจเครื่อง' });
+    form.controls.startTime.setValue('10:30');
+    expect(form.controls.endTime.value).toBe('11:30');
+    expect(form.hasError('invalidTimeRange')).toBe(false);
 
-    component['savePlan']();
-    expect(service.update).not.toHaveBeenCalled();
+    form.controls.endTime.setValue('10:30');
+    fixture.detectChanges();
+    expect(form.hasError('invalidTimeRange')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น');
+    fixture.componentInstance['saveEvent']();
+    expect(create).not.toHaveBeenCalled();
+    form.controls.endTime.setValue('10:31');
+    expect(form.hasError('invalidTimeRange')).toBe(false);
+
+    form.controls.startTime.setValue('22:59');
+    expect(form.controls.endTime.value).toBe('23:59');
+    form.controls.startTime.setValue('23:00');
+    fixture.detectChanges();
+    expect(form.controls.startTime.hasError('startTimePastLimit')).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('เวลาเริ่มต้นต้องไม่เกิน 22:59');
   });
 
-  it('keeps details read-only while editing an open record', async () => {
-    await setup([record(false)]);
-
-    component['editRecord'](component['records']()[0]);
-
-    expect(component['planForm'].controls.details.disabled).toBe(true);
-    expect(component['planForm'].controls.repeatInterval.disabled).toBe(true);
-    expect(component['planForm'].enabled).toBe(true);
-  });
-
-  it('loads the matched checklist after assets arrive and saves results for reopening', async () => {
-    const assets = new Subject<TestAsset[]>();
-    await setup([record(false)], assets);
-    component['editRecord'](component['records']()[0]);
+  it('creates an PM job and opens its work completion section', () => {
+    const active = { ...record, isCompleted: false };
+    create.mockReturnValue(of(active));
+    fixture.componentInstance['openForm']();
+    fixture.componentInstance['eventForm'].patchValue({ assetId: 1, details: 'ตรวจเครื่อง' });
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('กำลังโหลดข้อมูลเครื่องจักรสำหรับรายการตรวจเช็ค');
-    expect(fixture.nativeElement.querySelector('app-pm-checklist')).toBeNull();
-    assets.next([{ id: 1, equipment_code: 'GEN-01', location: 'ห้องเครื่อง', category: { name: 'เครื่องกำเนิดไฟฟ้า' } }]);
-    fixture.detectChanges();
-    const checklist = fixture.nativeElement.querySelector('app-pm-checklist') as HTMLElement;
-    expect(checklist.textContent).toContain('FO-BGM-MAN-07');
-    expect(checklist.textContent).toContain('บันทึกการแก้ไข');
-    const status = checklist.querySelector('select') as HTMLSelectElement;
-    const measured = checklist.querySelector('input') as HTMLInputElement;
-    const remarks = checklist.querySelector('textarea') as HTMLTextAreaElement;
-    expect(status.value).toBe('');
-    status.value = 'abnormal';
-    status.dispatchEvent(new Event('change'));
-    measured.value = '1200 RPM';
-    measured.dispatchEvent(new Event('input'));
-    remarks.value = 'ตรวจซ่อม';
-    remarks.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    component['savePlan']();
-    fixture.detectChanges();
-    expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
-      pmChecklist: expect.objectContaining({
-        formCode: 'FO-BGM-MAN-07',
-        items: expect.arrayContaining([expect.objectContaining({
-          status: 'abnormal', measuredValue: '1200 RPM', remarks: 'ตรวจซ่อม',
-        })]),
-      }),
-    }));
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    expect((fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement).value).toBe('abnormal');
-    expect((fixture.nativeElement.querySelector('app-pm-checklist input') as HTMLInputElement).value).toBe('1200 RPM');
-  });
-
-  it('saves checklist results together with changed work details', async () => {
-    await setup([record(false)], of([
-      { id: 1, equipment_code: 'GEN-01', location: '', category: { name: 'เครื่องกำเนิดไฟฟ้า' } },
-    ]));
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    const status = fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement;
-    status.value = 'normal';
-    status.dispatchEvent(new Event('change'));
-    const details = fixture.nativeElement.querySelector('app-work-completion textarea') as HTMLTextAreaElement;
-    details.value = 'ตรวจเพิ่มเติม';
-    details.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    component['savePlan']();
-    expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
-      workLog: expect.stringContaining('ตรวจเพิ่มเติม'),
-      pmChecklist: expect.objectContaining({ formCode: 'FO-BGM-MAN-07' }),
-    }));
-  });
-
-  it('warns before discarding a checklist and before closing the job', async () => {
-    await setup([record(false)], of([
-      { id: 1, equipment_code: 'GEN-01', location: '', category: { name: 'เครื่องกำเนิดไฟฟ้า' } },
-    ]));
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    const status = fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement;
-    status.value = 'normal';
-    status.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
-    expect(component.canDeactivate()).toBe(false);
-    component['closeRecord'](component['records']()[0], undefined, true);
-    expect(window.confirm).toHaveBeenLastCalledWith('ยืนยันการปิดงาน PM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
-    expect(service.update).not.toHaveBeenCalled();
-  });
-
-  it('prevents assigning inspection results to a different machine', async () => {
-    await setup([record(false)], of([
-      { id: 1, equipment_code: 'GEN-01', location: '', category: { name: 'เครื่องกำเนิดไฟฟ้า' } },
-      { id: 2, equipment_code: 'PUMP-01', location: '', category: { name: 'ปั้มส่งน้ำ' } },
-    ]));
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    const status = fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement;
-    status.value = 'normal';
-    status.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    component['planForm'].controls.assetId.setValue(2);
-    component['savePlan']();
-    fixture.detectChanges();
-    expect(service.update).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('ไม่สามารถเปลี่ยนเครื่องจักรขณะมีผลตรวจเช็คได้');
-    component['planForm'].controls.assetId.setValue(1);
-    component['savePlan']();
-    fixture.detectChanges();
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    component['planForm'].controls.assetId.setValue(2);
-    service.update.mockClear();
-    component['savePlan']();
-    expect(service.update).not.toHaveBeenCalled();
-  });
-
-  it('displays saved results read-only for a closed job even if the asset cannot be loaded', async () => {
-    const pmChecklist = {
-      formCode: 'FO-BGM-MAN-07', formName: 'เครื่องกำเนิดไฟฟ้า',
-      items: [{ id: '1.1', group: 'ทั่วไป', title: 'ตรวจรอบ', criteria: '1500 RPM',
-        status: 'normal' as const, measuredValue: '1500 RPM', remarks: '' }],
-    };
-    await setup([{ ...record(true), pmChecklist }], throwError(() => ({ error: { error: 'โหลดเครื่องจักรไม่สำเร็จ' } })));
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('FO-BGM-MAN-07');
-    expect((fixture.nativeElement.querySelector('app-pm-checklist select') as HTMLSelectElement).disabled).toBe(true);
-    expect((fixture.nativeElement.querySelector('app-pm-checklist input') as HTMLInputElement).value).toBe('1500 RPM');
-    expect(fixture.nativeElement.textContent).toContain('โหลดเครื่องจักรไม่สำเร็จ');
-  });
-
-  it('opens the work section after creating a single PM job', async () => {
-    await setup([]);
-    service.create.mockReturnValue(of(record(false)));
-    component['openForm']();
-    component['planForm'].patchValue({ assetId: 1, details: 'ตรวจเครื่อง' });
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('บันทึกงาน PM ก่อนเพื่อเพิ่มรายการตรวจเช็ค');
-    component['savePlan']();
+    expect(fixture.nativeElement.textContent).toContain('บันทึกงาน PM ก่อนเพื่อเพิ่มรายละเอียด');
+    fixture.componentInstance['saveEvent']();
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.directive(WorkCompletion))).not.toBeNull();
-    expect(service.getAttachments).toHaveBeenCalledWith(7);
-    expect(component['planForm'].controls.details.disabled).toBe(true);
+    expect(getAttachments).toHaveBeenCalledWith(active.id);
   });
 
-  it('preserves repeated PM creation and closes the creation dialog', async () => {
-    await setup([]);
-    const repeated = [record(false), { ...record(false), id: 8 }];
-    service.createRepeated.mockReturnValue(of(repeated));
-    component['openForm']('2030-01-15');
-    component['planForm'].patchValue({
-      assetId: 1, details: 'ตรวจเครื่อง', repeatInterval: 'daily', repeatEndDate: '2030-01-16',
-    });
-    component['savePlan']();
-    fixture.detectChanges();
-    expect(service.createRepeated).toHaveBeenCalledWith(expect.objectContaining({
-      repeatInterval: 'daily',
-    }));
-    expect(component['records']()).toHaveLength(2);
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
-  });
-
-  it('previews existing and new media and saves work details with plan changes', async () => {
-    await setup([record(false)]);
-    service.getAttachments.mockReturnValue(of([
-      { id: 1, fileName: 'photo.jpg', fileType: 'image/jpeg' },
-      { id: 2, fileName: 'clip.mp4', fileType: 'video/mp4' },
-      { id: 3, fileName: 'manual.pdf', fileType: 'application/pdf' },
+  it('previews images and videos and saves work details with attachments', async () => {
+    const active = { ...record, isCompleted: false };
+    getAttachments.mockReturnValue(of([
+      { id: 20, fileName: 'saved.jpg', fileType: 'image/jpeg' },
+      { id: 21, fileName: 'saved.mp4', fileType: 'video/mp4' },
     ]));
-    service.uploadAttachments.mockReturnValue(of({
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    uploadAttachments.mockReturnValue(of({
       uploaded: [
-        { id: 4, fileName: 'new.jpg', fileType: 'image/jpeg' },
-        { id: 5, fileName: 'new.mp4', fileType: 'video/mp4' },
+        { id: 22, fileName: 'new.jpg', fileType: 'image/jpeg' },
+        { id: 23, fileName: 'new.mp4', fileType: 'video/mp4' },
       ],
       failed: [],
     }));
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    const section = fixture.nativeElement.querySelector('.work-completion-section') as HTMLElement;
-    expect(section.parentElement?.querySelector('.field-hint')).not.toBeNull();
-    expect(section.parentElement?.querySelector('textarea[formControlName="details"]')).not.toBeNull();
-    expect(section.querySelector('img[src="/attachment"]')).not.toBeNull();
-    expect(section.querySelector('video[src="/attachment"]')).not.toBeNull();
-    expect(section.querySelector('a[href="/attachment"]')).not.toBeNull();
-    expect(section.querySelector('button[type="submit"]')).toBeNull();
-    (section.querySelector('[aria-label="ดูรูป photo.jpg"]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.image-lightbox')).not.toBeNull();
-    (fixture.nativeElement.querySelector('.image-lightbox [aria-label="ซูมเข้า"]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.lightbox-zoom-label').textContent).toContain('125%');
-    (fixture.nativeElement.querySelector('.image-lightbox [aria-label="ปิด"]') as HTMLButtonElement).click();
+    const completion = openActiveRecord();
+    fixture.componentInstance['eventForm'].patchValue({ details: 'แก้ไขกำหนดการ' });
+    fixture.componentInstance['eventForm'].markAsDirty();
+    expect(fixture.nativeElement.querySelector('img[src="/attachment/20"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('video[src="/attachment/21"]')).not.toBeNull();
 
     const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
     const video = new File(['video'], 'new.mp4', { type: 'video/mp4' });
-    const input = section.querySelector('.media-input') as HTMLInputElement;
+    const input = fixture.nativeElement.querySelector('.media-input') as HTMLInputElement;
     Object.defineProperty(input, 'files', { configurable: true, value: [image, video] });
     input.dispatchEvent(new Event('change'));
     await vi.waitFor(() => {
       fixture.detectChanges();
-      expect(section.querySelectorAll('.media-gallery .media-item')).toHaveLength(5);
+      expect(fixture.nativeElement.querySelectorAll('.media-gallery .media-item')).toHaveLength(4);
     });
-    expect(section.querySelectorAll('video')).toHaveLength(2);
-    (section.querySelector('[aria-label="ดูรูปภาพตัวอย่าง"]') as HTMLButtonElement).click();
+    expect(fixture.nativeElement.querySelectorAll('.media-gallery video')).toHaveLength(2);
+    const preview = fixture.nativeElement.querySelector('[aria-label="ดูรูปภาพตัวอย่าง"]') as HTMLButtonElement;
+    preview.click();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.image-lightbox')).not.toBeNull();
     (fixture.nativeElement.querySelector('.image-lightbox [aria-label="ปิด"]') as HTMLButtonElement).click();
-    const completion = fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance as WorkCompletion;
-    completion['workCompletionForm'].patchValue({ workDetails: 'ผลตรวจใหม่', machineStatus: 'adjustment' });
-    component['planForm'].patchValue({ time: '10:00' });
-    (fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).click();
+
+    completion['workCompletionForm'].patchValue({ workDetails: 'ผลตรวจใหม่', machineStatus: 'normal' });
+    const save = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find((button) => button.textContent?.trim() === 'บันทึกการแก้ไข');
+    expect(fixture.nativeElement.querySelector('app-work-completion button[type="submit"]')).toBeNull();
+    expect(save!.closest('.dialog-actions')?.previousElementSibling?.classList.contains('work-completion-section')).toBe(true);
+    save!.click();
     fixture.detectChanges();
-    expect(service.update).toHaveBeenCalledTimes(1);
-    expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
-      details: 'ตรวจเครื่อง',
-      serviceDate: new Date(2030, 0, 15, 10, 0).toISOString(),
-      workLog: 'สถานะเครื่องจักร: มีปรับแต่ง\nรายละเอียดการปฏิบัติงาน: ผลตรวจใหม่',
+    expect(update).toHaveBeenCalledWith(1, expect.objectContaining({
+      details: 'แก้ไขกำหนดการ',
+      workLog: 'สถานะเครื่องจักร: ปกติ\nรายละเอียดการปฏิบัติงาน: ผลตรวจใหม่',
     }));
-    expect(service.uploadAttachments).toHaveBeenCalledWith(7, [image, video]);
-    expect(component['records']()[0].workLog).toContain('ผลตรวจใหม่');
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(uploadAttachments).toHaveBeenCalledWith(1, [image, video]);
+    expect(fixture.componentInstance['records']()[0].workLog).toContain('ผลตรวจใหม่');
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).toBeNull();
+    expect(window.confirm).not.toHaveBeenCalled();
   });
 
-  it('keeps failed uploads for retry and warns before leaving', async () => {
-    await setup([record(false)]);
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
-    service.uploadAttachments.mockReturnValue(of({ uploaded: [], failed: ['new.jpg'] }));
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    const completion = fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance as WorkCompletion;
+  it('keeps failed attachments for retry after saving the record', () => {
+    const active = { ...record, isCompleted: false };
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    uploadAttachments.mockReturnValue(of({ uploaded: [], failed: ['new.jpg'] }));
+    const completion = openActiveRecord();
     const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
     completion['mediaItems'].set([{ id: 'new', file: image, type: 'image', preview: '' }]);
-    completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจใหม่' });
-    component['savePlan']();
+    completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    fixture.componentInstance['saveEvent']();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('อัปโหลดไฟล์ไม่สำเร็จ: new.jpg');
     expect(completion['mediaItems']()).toHaveLength(1);
-    expect(component['records']()[0].workLog).toContain('ตรวจใหม่');
-    component['closeForm']();
+    expect(fixture.componentInstance['records']()[0].workLog).toContain('ตรวจแล้ว');
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).not.toBeNull();
+    vi.mocked(window.confirm).mockReturnValue(false);
+    fixture.componentInstance['closeForm']();
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).not.toBeNull();
     expect(window.confirm).toHaveBeenCalledWith(
       'ข้อมูลการปฏิบัติงานหรือไฟล์ที่ยังไม่ได้บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?',
     );
-    expect(component['isFormOpen']()).toBe(true);
-    service.uploadAttachments.mockReturnValue(of({
-      uploaded: [{ id: 4, fileName: 'new.jpg', fileType: 'image/jpeg' }], failed: [],
+    uploadAttachments.mockReturnValue(of({
+      uploaded: [{ id: 22, fileName: 'new.jpg', fileType: 'image/jpeg' }],
+      failed: [],
     }));
-    component['savePlan']();
+    fixture.componentInstance['saveEvent']();
     fixture.detectChanges();
-    expect(service.uploadAttachments).toHaveBeenCalledTimes(2);
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
+    expect(uploadAttachments).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).toBeNull();
   });
 
-  it('saves work details without attachments through the combined button', async () => {
-    await setup([record(false)]);
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    const details = fixture.nativeElement.querySelector('app-work-completion textarea') as HTMLTextAreaElement;
-    details.value = 'ตรวจเรียบร้อย';
-    details.dispatchEvent(new Event('input'));
-    (fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
-      workLog: expect.stringContaining('ตรวจเรียบร้อย'),
-    }));
-    expect(service.uploadAttachments).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
-  });
-
-  it('validates changed work details before saving plan changes', async () => {
-    await setup([record(false)]);
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    const completion = fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance as WorkCompletion;
-    completion['workCompletionForm'].patchValue({ workDetails: '' });
-    completion['workCompletionForm'].markAsDirty();
-    component['savePlan']();
-    fixture.detectChanges();
-    expect(service.update).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('กรุณาระบุรายละเอียดการปฏิบัติงาน');
-  });
-
-  it('allows editing a PM plan with no work details when the work form is unchanged', async () => {
-    await setup([{ ...record(false), workLog: '' }]);
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    component['planForm'].patchValue({ time: '10:00' });
-    component['savePlan']();
-    fixture.detectChanges();
-    expect(service.update).toHaveBeenCalledWith(7, expect.objectContaining({
-      serviceDate: new Date(2030, 0, 15, 10, 0).toISOString(),
-    }));
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
-  });
-
-  it('prevents exiting during a combined save and preserves changes on failure', async () => {
-    await setup([record(false)]);
-    const response = new Subject<ReturnType<typeof record>>();
-    service.update.mockReturnValue(response);
-    component['editRecord'](component['records']()[0]);
-    fixture.detectChanges();
-    const completion = fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance as WorkCompletion;
+  it('prevents closing the dialog while the combined save is in progress', () => {
+    const response = new Subject<typeof record>();
+    update.mockReturnValue(response);
+    const completion = openActiveRecord();
     completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
     completion['workCompletionForm'].markAsDirty();
-    component['planForm'].patchValue({ time: '10:00' });
-    component['savePlan']();
+    fixture.componentInstance['saveEvent']();
     fixture.detectChanges();
     expect((fixture.nativeElement.querySelector('.dialog-actions .secondary-button') as HTMLButtonElement).disabled).toBe(true);
     expect((fixture.nativeElement.querySelector('.calendar-form-fields') as HTMLFieldSetElement).disabled).toBe(true);
-    component['closeForm']();
-    expect(component['isFormOpen']()).toBe(true);
-    response.error({ error: { error: 'บันทึกไม่สำเร็จ' } });
+    fixture.componentInstance['closeForm']();
+    expect(fixture.componentInstance['isFormOpen']()).toBe(true);
+    response.next({ ...record, isCompleted: false, workLog: 'ตรวจแล้ว' });
+    response.complete();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('บันทึกไม่สำเร็จ');
-    expect(component['planForm'].controls.time.value).toBe('10:00');
-    expect(completion['workCompletionForm'].controls.workDetails.value).toBe('ตรวจแล้ว');
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).toBeNull();
   });
 
-  it('warns once before closing a job with unsaved attachments', async () => {
-    await setup([record(false)]);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    component['editRecord'](component['records']()[0]);
+  it('does not save either form when changed work details are invalid', () => {
+    const completion = openActiveRecord();
+    completion['workCompletionForm'].patchValue({ workDetails: '' });
+    completion['workCompletionForm'].markAsDirty();
+    fixture.componentInstance['saveEvent']();
     fixture.detectChanges();
-    const completion = fixture.debugElement.query(By.directive(WorkCompletion)).componentInstance as WorkCompletion;
+    expect(update).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('กรุณาระบุรายละเอียดการปฏิบัติงาน');
+  });
+
+  it('saves work details without attachments through the combined button', () => {
+    const active = { ...record, isCompleted: false };
+    update.mockImplementation((_id, draft) => of({ ...active, ...draft }));
+    openActiveRecord();
+    const input = fixture.nativeElement.querySelector(
+      'app-work-completion textarea',
+    ) as HTMLTextAreaElement;
+    input.value = 'ตรวจเรียบร้อย';
+    input.dispatchEvent(new Event('input'));
+    (fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(update).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledWith(active.id, expect.objectContaining({
+      workLog: expect.stringContaining('ตรวจเรียบร้อย'),
+      details: active.details,
+    }));
+    expect(uploadAttachments).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).toBeNull();
+  });
+
+  it('keeps both forms and files when the combined record update fails', () => {
+    update.mockReturnValue(throwError(() => ({ error: { error: 'บันทึกไม่สำเร็จ' } })));
+    const completion = openActiveRecord();
     const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
     completion['mediaItems'].set([{ id: 'new', file: image, type: 'image', preview: '' }]);
-    component['closeRecord'](record(false), undefined, true);
+    completion['workCompletionForm'].patchValue({ workDetails: 'ตรวจแล้ว' });
+    fixture.componentInstance['eventForm'].patchValue({ details: 'แก้ไขกำหนดการ' });
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect(uploadAttachments).not.toHaveBeenCalled();
+    expect(fixture.componentInstance['eventForm'].controls.details.value).toBe('แก้ไขกำหนดการ');
+    expect(completion['workCompletionForm'].controls.workDetails.value).toBe('ตรวจแล้ว');
+    expect(completion['mediaItems']()).toHaveLength(1);
+    expect(fixture.nativeElement.textContent).toContain('บันทึกไม่สำเร็จ');
+  });
+
+  it('allows editing a record without work details when the work form is unchanged', () => {
+    const active = { ...record, isCompleted: false, workLog: '' };
+    fixture.componentInstance['records'].set([active]);
+    fixture.componentInstance['editRecord'](active);
+    fixture.detectChanges();
+    update.mockReturnValue(of({ ...active, details: 'แก้ไขแล้ว' }));
+    fixture.componentInstance['eventForm'].patchValue({ details: 'แก้ไขแล้ว' });
+    fixture.componentInstance['saveEvent']();
+    fixture.detectChanges();
+    expect(update).toHaveBeenCalledWith(active.id, expect.objectContaining({ details: 'แก้ไขแล้ว' }));
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).toBeNull();
+  });
+
+  it('warns once before closing an PM job with unsaved attachments', () => {
+    const active = { ...record, isCompleted: false };
+    update.mockReturnValue(of({ ...active, isCompleted: true }));
+    const completion = openActiveRecord();
+    const image = new File(['image'], 'new.jpg', { type: 'image/jpeg' });
+    completion['mediaItems'].set([{ id: 'new', file: image, type: 'image', preview: '' }]);
+    fixture.componentInstance['closeRecord'](active, undefined, true);
     fixture.detectChanges();
     expect(window.confirm).toHaveBeenCalledTimes(1);
     expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน PM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).toBeNull();
   });
 
-  it('shows completed PM calendar entries in green without changing open entries', async () => {
-    await setup([record(true), { ...record(false), id: 8 }]);
+  it('shows completed PM records read-only but allows editing open ones', () => {
+    fixture.componentInstance['editRecord'](record);
+    fixture.detectChanges();
+    expect(fixture.componentInstance['eventForm'].disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('ปิดงานแล้ว');
+    expect(fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]')).toBeNull();
+    fixture.componentInstance['saveEvent']();
+    expect(update).not.toHaveBeenCalled();
+
+    fixture.componentInstance['editRecord']({ ...record, isCompleted: false });
+    fixture.detectChanges();
+    expect(fixture.componentInstance['eventForm'].enabled).toBe(true);
+    expect(
+      fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]'),
+    ).not.toBeNull();
+  });
+
+  it('shows completed PM calendar entries in green without changing open entries', () => {
+    fixture.componentInstance['records'].set([record, { ...record, id: 2, isCompleted: false }]);
     for (const view of ['month', 'week'] as const) {
-      component['setView'](view);
+      fixture.componentInstance['setView'](view);
       fixture.detectChanges();
       const events = fixture.nativeElement.querySelectorAll('.calendar-event') as NodeListOf<HTMLElement>;
       expect(events).toHaveLength(2);
@@ -441,63 +317,70 @@ describe('PreventiveMaintenance', () => {
     }
   });
 
-  it('closes a PM job from the editor and retains it in the calendar', async () => {
-    await setup([record(false)]);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    component['editRecord'](component['records']()[0]);
+  it('only lets an administrator close an open PM job and keeps it visible', () => {
+    const active = { ...record, isCompleted: false };
+    fixture.componentInstance['records'].set([active]);
+    update.mockReturnValue(of({ ...active, isCompleted: true }));
     fixture.detectChanges();
-    const dialogClose = () => Array.from(
-      fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>,
-    ).find((button) => button.textContent?.trim() === 'ปิดงาน');
-    expect(dialogClose()).toBeDefined();
+    const listClose = () => fixture.nativeElement.querySelector('.close-job-button') as HTMLButtonElement | null;
+    expect(listClose()).not.toBeNull();
     currentUser.set({ id: 2, username: 'tech', fullName: 'Tech', role: 'Technician', isActive: true });
     fixture.detectChanges();
-    expect(dialogClose()).toBeUndefined();
-    component['closeRecord'](record(false), undefined, true);
-    expect(service.update).not.toHaveBeenCalled();
+    expect(listClose()).toBeNull();
+    fixture.componentInstance['closeRecord'](active);
+    expect(update).not.toHaveBeenCalled();
     currentUser.set({ id: 1, username: 'admin', fullName: 'Admin', role: 'Administrator', isActive: true });
     fixture.detectChanges();
-    dialogClose()!.click();
+    listClose()!.click();
     fixture.detectChanges();
-    expect(service.update).toHaveBeenCalledWith(7, { isCompleted: true });
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
+    expect(update).toHaveBeenCalledWith(active.id, { isCompleted: true });
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).toBeNull();
     for (const view of ['month', 'week'] as const) {
-      component['setView'](view);
+      fixture.componentInstance['setView'](view);
       fixture.detectChanges();
       expect(fixture.nativeElement.querySelector('.calendar-event.completed')).not.toBeNull();
-      expect(fixture.nativeElement.textContent).toContain('ปิดงานแล้ว');
+      expect(fixture.nativeElement.querySelector('.selected-events article')).not.toBeNull();
     }
+    expect(listClose()).toBeNull();
   });
 
-  it('does not close a PM job when confirmation is cancelled or the API rejects it', async () => {
-    await setup([record(false)]);
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
-    component['editRecord'](component['records']()[0]);
-    component['planForm'].markAsDirty();
+  it('warns about unsaved edits and shows errors inside the PM dialog', () => {
+    const active = { ...record, isCompleted: false };
+    fixture.componentInstance['records'].set([active]);
+    fixture.componentInstance['editRecord'](active);
+    fixture.componentInstance['eventForm'].markAsDirty();
+    update.mockReturnValue(throwError(() => ({ status: 403, error: { error: 'ไม่มีสิทธิ์ปิดงาน' } })));
     fixture.detectChanges();
     const close = Array.from(fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>)
       .find((button) => button.textContent?.trim() === 'ปิดงาน');
-    close!.click();
-    expect(service.update).not.toHaveBeenCalled();
-    expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน PM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
-    vi.mocked(window.confirm).mockReturnValue(true);
-    service.update.mockReturnValue(throwError(() => ({ status: 403, error: { error: 'ไม่มีสิทธิ์ปิดงาน' } })));
+    expect(close).toBeDefined();
     close!.click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).not.toBeNull();
+    expect(window.confirm).toHaveBeenCalledWith('ยืนยันการปิดงาน PM? การแก้ไขที่ยังไม่บันทึกจะสูญหาย');
+    expect(fixture.nativeElement.querySelector('#pm-event-form')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('ไม่มีสิทธิ์ปิดงาน');
     expect(refresh).toHaveBeenCalled();
   });
 
-  it('closes a PM job from the selected-day list without opening the editor', async () => {
-    await setup([record(false)]);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const close = fixture.nativeElement.querySelector('.close-job-button') as HTMLButtonElement;
-    close.click();
+  it('disables edits while PM closure is pending and leaves a new dialog open', () => {
+    const active = { ...record, isCompleted: false };
+    const response = new Subject<typeof record>();
+    fixture.componentInstance['records'].set([active]);
+    fixture.componentInstance['editRecord'](active);
+    update.mockReturnValue(response);
     fixture.detectChanges();
-    expect(service.update).toHaveBeenCalledWith(7, { isCompleted: true });
-    expect(fixture.nativeElement.querySelector('#pm-plan-form')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.calendar-event.completed')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.close-job-button')).toBeNull();
+    const close = Array.from(fixture.nativeElement.querySelectorAll('.dialog-actions button') as NodeListOf<HTMLButtonElement>)
+      .find((button) => button.textContent?.trim() === 'ปิดงาน');
+    close!.click();
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('.dialog-actions button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    fixture.componentInstance['closeForm']();
+    fixture.componentInstance['editRecord'](active);
+    expect(fixture.componentInstance['isFormOpen']()).toBe(false);
+    fixture.componentInstance['openForm']();
+    response.next({ ...active, isCompleted: true });
+    fixture.detectChanges();
+    expect(fixture.componentInstance['isFormOpen']()).toBe(true);
   });
 });

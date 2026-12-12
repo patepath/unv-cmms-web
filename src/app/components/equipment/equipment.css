@@ -218,12 +218,12 @@ dd {
   text-decoration: none;
 }
 
-.pm-button {
+.om-button {
   grid-column: 1 / -1;
   background: #e5481b;
 }
 
-.om-button {
+.pm-button {
   grid-column: 1 / -1;
   background: #287154;
 }

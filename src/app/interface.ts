@@ -7,12 +7,12 @@ export interface DataTable {
 export type ServiceRecord = {
   id: number;
   assetId: number;
-  recordType: 'OM' | 'PM';
+  recordType: 'PM' | 'OM';
   serviceDate: string;
   endDate?: string | null;
   details: string;
   workLog: string;
-  pmChecklist?: PMChecklist | null;
+  omChecklist?: OMChecklist | null;
   latitude?: number | null;
   longitude?: number | null;
   distanceMeters?: number | null;
@@ -22,7 +22,7 @@ export type ServiceRecord = {
   updatedAt: string;
 };
 
-export type PMChecklistItem = {
+export type OMChecklistItem = {
   id: string;
   group: string;
   title: string;
@@ -32,10 +32,10 @@ export type PMChecklistItem = {
   remarks: string;
 };
 
-export type PMChecklist = {
+export type OMChecklist = {
   formCode: string;
   formName: string;
-  items: PMChecklistItem[];
+  items: OMChecklistItem[];
 };
 
 export type GpsCoordinates = { latitude: number; longitude: number };

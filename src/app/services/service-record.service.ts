@@ -20,7 +20,7 @@ export class ServiceRecordService {
   private readonly url = `${environment.apiUrl}/serviceRecord/`;
   private readonly attachmentUrl = `${environment.apiUrl}/attachment/`;
 
-  get(type: 'OM' | 'PM'): Observable<ServiceRecord[]> {
+  get(type: 'PM' | 'OM'): Observable<ServiceRecord[]> {
     return this.http.get<ServiceRecord[]>(this.url, { params: { type } });
   }
 
@@ -28,7 +28,7 @@ export class ServiceRecordService {
     return this.http.get<ServiceRecord>(`${this.url}${id}`);
   }
 
-  getByAssetIdAndType(assetId: number, type: 'OM' | 'PM'): Observable<ServiceRecord[]> {
+  getByAssetIdAndType(assetId: number, type: 'PM' | 'OM'): Observable<ServiceRecord[]> {
     return this.http.get<ServiceRecord[]>(`${this.url}asset/${assetId}`, { params: { type } });
   }
 
@@ -54,7 +54,7 @@ export class ServiceRecordService {
       Pick<
         ServiceRecord,
         'assetId' | 'recordType' | 'serviceDate' | 'details' | 'workLog' | 'endDate' |
-        'isCompleted' | 'completedAt' | 'latitude' | 'longitude' | 'pmChecklist'
+        'isCompleted' | 'completedAt' | 'latitude' | 'longitude' | 'omChecklist'
       >
     >,
   ): Observable<ServiceRecord> {

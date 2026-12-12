@@ -28,7 +28,7 @@
         <span class="metric-label">งานสะสมตั้งแต่ต้นปีถึงวันนี้</span>
         <strong>{{ summary.yearToDate }}</strong>
         <span class="metric-change neutral"
-          >ตามวันที่กำหนด · Work Order, OM และ PM · รวมทุกสถานะ</span
+          >ตามวันที่กำหนด · Work Order, PM และ OM · รวมทุกสถานะ</span
         >
         @if (summary.invalidYearDates > 0) {
           <span class="chart-note" role="alert"
@@ -42,7 +42,7 @@
       <article class="chart-card work-order-chart">
         <div class="chart-heading">
           <div>
-            <p class="section-kicker">งาน Work Order, OM และ PM</p>
+            <p class="section-kicker">งาน Work Order, PM และ OM</p>
             <h3>สถานะงาน</h3>
           </div>
           <span class="chart-total">รวม {{ summary.yearToDate }}</span>
@@ -151,13 +151,13 @@
       <article class="chart-card trend-chart-card">
         <div class="chart-heading">
           <div>
-            <p class="section-kicker">งาน Work Order, OM และ PM</p>
+            <p class="section-kicker">งาน Work Order, PM และ OM</p>
             <h3>งานสะสมรายวันตั้งแต่ต้นปีถึงวันนี้</h3>
           </div>
           <span class="trend-value">{{ summary.trendTotal }} <small>งาน</small></span>
         </div>
         <p class="chart-note">
-          ตามวันที่กำหนด · Work Order, OM และ PM · ทุกสถานะ · แกนเวลา 1 มกราคม–31 ธันวาคม
+          ตามวันที่กำหนด · Work Order, PM และ OM · ทุกสถานะ · แกนเวลา 1 มกราคม–31 ธันวาคม
           แสดงข้อมูลถึงวันนี้
         </p>
         <p class="trend-axis-title">จำนวนงานสะสม (งาน)</p>

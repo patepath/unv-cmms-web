@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
-import { PMChecklist, PMChecklistItem, ServiceRecord } from '../../interface';
-import templates from './pm-checklist-templates.json';
+import { OMChecklist, OMChecklistItem, ServiceRecord } from '../../interface';
+import templates from './om-checklist-templates.json';
 
 const categoryForms: Record<string, string> = {
   'เครื่องสูบน้ำแบบจุ่ม': '05',
@@ -46,19 +46,19 @@ const categoryForms: Record<string, string> = {
 };
 
 @Component({
-  selector: 'app-pm-checklist',
-  templateUrl: './pm-checklist.html',
-  styleUrl: './pm-checklist.css',
+  selector: 'app-om-checklist',
+  templateUrl: './om-checklist.html',
+  styleUrl: './om-checklist.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PmChecklistComponent implements OnChanges {
+export class OmChecklistComponent implements OnChanges {
   @Input({ required: true }) record!: ServiceRecord;
   @Input({ required: true }) categoryName = '';
   @Input() disabled = false;
   @Input() saveButtonLabel = 'บันทึกการปฏิบัติงาน';
-  @Output() readonly checklistChange = new EventEmitter<PMChecklist>();
+  @Output() readonly checklistChange = new EventEmitter<OMChecklist>();
 
-  protected checklist: PMChecklist | null = null;
+  protected checklist: OMChecklist | null = null;
   private recordId: number | null = null;
   private dirty = false;
 
@@ -66,8 +66,8 @@ export class PmChecklistComponent implements OnChanges {
     if (this.recordId !== this.record.id) {
       this.recordId = this.record.id;
       this.dirty = false;
-      this.checklist = this.record.pmChecklist ?? this.createChecklist();
-    } else if (this.record.pmChecklist && JSON.stringify(this.record.pmChecklist) === JSON.stringify(this.checklist)) {
+      this.checklist = this.record.omChecklist ?? this.createChecklist();
+    } else if (this.record.omChecklist && JSON.stringify(this.record.omChecklist) === JSON.stringify(this.checklist)) {
       this.dirty = false;
     }
   }
@@ -80,7 +80,7 @@ export class PmChecklistComponent implements OnChanges {
     if (!this.checklist || this.record.isCompleted || this.disabled) return;
     const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
     if (field === 'status' && value !== '' && value !== 'normal' && value !== 'abnormal' && value !== 'not_applicable') return;
-    const items = this.checklist.items.map((item, i): PMChecklistItem =>
+    const items = this.checklist.items.map((item, i): OMChecklistItem =>
       i === index ? { ...item, [field]: value } : item,
     );
     this.checklist = { ...this.checklist, items };
@@ -88,7 +88,7 @@ export class PmChecklistComponent implements OnChanges {
     this.checklistChange.emit(this.checklist);
   }
 
-  private createChecklist(): PMChecklist | null {
+  private createChecklist(): OMChecklist | null {
     const code = categoryForms[this.categoryName.trim().toLowerCase()];
     const template = templates.find((entry) => entry.code === `FO-BGM-MAN-${code}`);
     if (!template) return null;

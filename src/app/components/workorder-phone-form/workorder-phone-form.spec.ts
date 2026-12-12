@@ -116,7 +116,7 @@ describe('WorkorderPhoneForm', () => {
   }
 
   function selectFirstOrder(): void {
-    (fixture.nativeElement.querySelector('.om-job') as HTMLButtonElement).click();
+    (fixture.nativeElement.querySelector('.pm-job') as HTMLButtonElement).click();
     fixture.detectChanges();
   }
 
@@ -237,7 +237,7 @@ describe('WorkorderPhoneForm', () => {
     fixture = TestBed.createComponent(WorkorderPhoneForm);
     fixture.detectChanges();
     changeDate('2000-01-01');
-    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelectorAll('.pm-job')).toHaveLength(1);
     expect(fixture.nativeElement.textContent).toContain('งานวันอื่น');
     button('เพิ่มใบสั่งงาน').click();
     fixture.detectChanges();
@@ -253,7 +253,7 @@ describe('WorkorderPhoneForm', () => {
     expect(fixture.nativeElement.textContent).toContain('กรุณาเลือกวันที่ทำงาน');
     expect(button('เพิ่มใบสั่งงาน').disabled).toBe(true);
     changeDate(day);
-    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelectorAll('.pm-job')).toHaveLength(2);
   });
 
   it('preserves unsaved work and attachments when a date change is cancelled', () => {
@@ -271,7 +271,7 @@ describe('WorkorderPhoneForm', () => {
   });
 
   it('lists every order scheduled today regardless of equipment', () => {
-    expect(fixture.nativeElement.querySelectorAll('.om-job')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelectorAll('.pm-job')).toHaveLength(2);
     expect(fixture.nativeElement.querySelector('[formControlName="asset"]')).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('งานวันอื่น');
     selectFirstOrder();
@@ -425,6 +425,6 @@ describe('WorkorderPhoneForm', () => {
     fixture = TestBed.createComponent(WorkorderPhoneForm);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('โหลดไม่สำเร็จ');
-    expect(fixture.nativeElement.querySelector('.om-job-list')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.pm-job-list')).toBeNull();
   });
 });
